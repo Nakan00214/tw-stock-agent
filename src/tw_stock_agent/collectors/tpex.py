@@ -34,7 +34,7 @@ class TpexCollector:
     def fetch_daily_quotes(self) -> dict[str, MarketQuote]:
         rows = self.http.get_json(
             f"{TPEX_OPENAPI_BASE}/tpex_mainboard_daily_close_quotes",
-            timeout=20.0,
+            timeout=12.0,
         )
         quotes: dict[str, MarketQuote] = {}
         if not isinstance(rows, list):

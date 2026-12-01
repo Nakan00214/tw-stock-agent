@@ -115,32 +115,36 @@ def run_data_pipeline(
     _merge_quote_fields(twse_quotes, twse_val, twse_rev, twse_inst, twse_margin)
     quotes.update(twse_quotes)
 
-    # 2. Fetch TPEx (OTC) market data
+    # 2. Fetch TPEx (OTC) market data (short-circuit if TPEx host is unreachable/timing out)
     tpex_quotes: dict[str, MarketQuote] = {}
     tpex_val: dict[str, dict[str, float | None]] = {}
     tpex_rev: dict[str, dict[str, Any]] = {}
     tpex_inst: dict[str, dict[str, float | None]] = {}
     tpex_margin: dict[str, dict[str, int | None]] = {}
+    tpex_ok = False
     try:
         tpex_quotes = tpex.fetch_daily_quotes()
+        tpex_ok = bool(tpex_quotes)
     except Exception as exc:
-        warnings.append(f"TPEx 上櫃行情抓取失敗: {exc}")
-    try:
-        tpex_val = tpex.fetch_valuations()
-    except Exception as exc:
-        warnings.append(f"TPEx 估值資料抓取失敗: {exc}")
-    try:
-        tpex_rev = tpex.fetch_monthly_revenue()
-    except Exception as exc:
-        warnings.append(f"TPEx 月營收抓取失敗: {exc}")
-    try:
-        tpex_inst = tpex.fetch_institutional_by_stock()
-    except Exception as exc:
-        warnings.append(f"TPEx 三大法人抓取失敗: {exc}")
-    try:
-        tpex_margin = tpex.fetch_margin_balances()
-    except Exception as exc:
-        warnings.append(f"TPEx 融資融券抓取失敗: {exc}")
+        warnings.append(f"TPEx 上櫃行情暫時無法連線（已快速略過，不影響上市與美股分析）: {type(exc).__name__}")
+
+    if tpex_ok:
+        try:
+            tpex_val = tpex.fetch_valuations()
+        except Exception as exc:
+            warnings.append(f"TPEx 估值資料抓取失敗: {exc}")
+        try:
+            tpex_rev = tpex.fetch_monthly_revenue()
+        except Exception as exc:
+            warnings.append(f"TPEx 月營收抓取失敗: {exc}")
+        try:
+            tpex_inst = tpex.fetch_institutional_by_stock()
+        except Exception as exc:
+            warnings.append(f"TPEx 三大法人抓取失敗: {exc}")
+        try:
+            tpex_margin = tpex.fetch_margin_balances()
+        except Exception as exc:
+            warnings.append(f"TPEx 融資融券抓取失敗: {exc}")
 
     _merge_quote_fields(tpex_quotes, tpex_val, tpex_rev, tpex_inst, tpex_margin)
     for code, q in tpex_quotes.items():

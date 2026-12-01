@@ -37,8 +37,11 @@ class HttpClient:
             sess = requests.Session()
             sess.headers.update(DEFAULT_HEADERS)
             retries = Retry(
-                total=2,
-                backoff_factor=0.6,
+                total=1,
+                connect=1,
+                read=0,
+                status=1,
+                backoff_factor=0.4,
                 status_forcelist=(429, 500, 502, 503, 504),
                 allowed_methods=("GET", "POST"),
             )
@@ -55,6 +58,10 @@ class HttpClient:
                 time.sleep(self.min_interval_sec - elapsed)
             self._last_request_ts = time.monotonic()
 
+    def _req_timeout(self, timeout: float | None) -> tuple[float, float]:
+        read_t = float(timeout or self.timeout_sec)
+        return (min(5.0, read_t), read_t)
+
     def get_json(
         self,
         url: str,
@@ -67,7 +74,7 @@ class HttpClient:
             url,
             params=params,
             headers=headers,
-            timeout=timeout or self.timeout_sec,
+            timeout=self._req_timeout(timeout),
         )
         resp.raise_for_status()
         return resp.json()
@@ -84,7 +91,7 @@ class HttpClient:
             url,
             params=params,
             headers=headers,
-            timeout=timeout or self.timeout_sec,
+            timeout=self._req_timeout(timeout),
         )
         resp.raise_for_status()
         resp.encoding = resp.apparent_encoding or "utf-8"
