@@ -68,3 +68,13 @@ def test_fractional_us_etf_without_cost_evaluates_cleanly() -> None:
     assert verdict.unrealized_pnl_pct is None
     assert verdict.position_value_twd is not None and verdict.position_value_twd > 40000
     assert any("1.94466 股" in p and "US$" in p for p in verdict.key_points)
+
+
+def test_tw_etf_dividends_and_odd_lot_reminder() -> None:
+    pos = HoldingPosition("00991A", "主動復華未來50", 603, avg_cost=13.63, market="TWSE", dividends_received=187.0)
+    quote = MarketQuote("00991A", "主動復華未來50", "TWSE", "2026-12-01", close=13.54, change_pct=2.19)
+    tech = TechnicalSnapshot("2026-12-01", close=13.54, sma5=13.1, sma20=13.0, sma60=14.0, rsi14=52.0, atr14=0.35)
+    verdict = evaluate_holding(pos, quote, tech, news=[], rules={})
+    assert verdict.total_return_with_div_pct is not None and verdict.total_return_with_div_pct > 1.0
+    assert any("含息報酬" in p for p in verdict.key_points)
+    assert any("盤中零股 09:00–13:30" in p for p in verdict.key_points)

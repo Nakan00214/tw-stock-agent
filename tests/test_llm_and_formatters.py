@@ -6,6 +6,7 @@ from tw_stock_agent.llm.synthesizer import synthesize_brief
 from tw_stock_agent.reporting.formatter import (
     format_html_dashboard,
     format_markdown_report,
+    format_telegram_digest,
     format_whatsapp_digest,
 )
 from tw_stock_agent.utils.http import HttpClient
@@ -57,6 +58,12 @@ def test_formatters_output_clean_structured_sections() -> None:
     assert "可以買什麼？" in wa
     assert "為什麼買" in wa
     assert "https://example.github.io/tw-stock-agent/" in wa
+
+    tg = format_telegram_digest(brief, public_report_url="https://example.github.io/tw-stock-agent/")
+    assert "<b>台股 AI 盤後完整總結</b>" in tg
+    assert "<b>【持股診斷：要不要賣？】</b>" in tg
+    assert "<b>賣的好處</b>" in tg
+    assert "<b>【精選觀察：可以買什麼？】</b>" in tg
 
     md = format_markdown_report(brief)
     assert "## 2. 持股診斷" in md

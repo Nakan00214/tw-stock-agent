@@ -38,8 +38,11 @@ def format_whatsapp_digest(brief: DailyBrief, public_report_url: str = "") -> st
         for h in brief.holdings_briefs:
             badge = _action_emoji(str(h.get("action", "")))
             pnl = h.get("unrealized_pnl_pct")
+            div_pnl = h.get("total_return_with_div_pct")
             val_twd = h.get("position_value_twd")
-            if pnl is not None:
+            if div_pnl is not None:
+                pnl_txt = f"｜不含息 {fmt_signed(pnl, 1, '%')} / 含息 {fmt_signed(div_pnl, 1, '%')}"
+            elif pnl is not None:
                 pnl_txt = f"｜估計損益 {fmt_signed(pnl, 1, '%')}"
             elif val_twd is not None:
                 pnl_txt = f"｜市值約 NT${val_twd:,.0f}"
@@ -85,7 +88,86 @@ def format_whatsapp_digest(brief: DailyBrief, public_report_url: str = "") -> st
         lines.append(f"🌐 完整圖表與詳細報告：{public_report_url.strip()}")
 
     lines.append("")
+    lines.append("🕒 _台股委託：整股 08:30–13:30｜盤中零股 09:00–13:30｜盤後定價/零股 14:30 撮合_")
     lines.append(f"⚠️ _{brief.disclaimer}_")
+    return "\n".join(lines).strip()
+
+
+def format_telegram_digest(brief: DailyBrief, public_report_url: str = "") -> str:
+    """Format a scannable Telegram message using safe HTML tags (<b>, <i>, <code>)."""
+    mode_tag = "盤前開盤簡報" if brief.bundle.mode == "pre_market" else "盤後完整總結"
+    lines: list[str] = [
+        f"📊 <b>台股 AI {mode_tag}</b> (<code>{_esc(brief.market_date)}</code>)",
+        f"<i>{_esc(brief.market_headline)}</i>",
+        "",
+        "1️⃣ <b>【今日重點與操作水位】</b>",
+        _esc(brief.market_summary),
+        f"👉 <b>操作建議</b>：{_esc(brief.action_plan_today)}",
+        "",
+        "2️⃣ <b>【持股診斷：要不要賣？】</b>",
+    ]
+
+    if not brief.holdings_briefs:
+        lines.append("• 目前未設定持股（可於 <code>config/portfolio.yaml</code> 新增）。")
+    else:
+        for h in brief.holdings_briefs:
+            badge = _action_emoji(str(h.get("action", "")))
+            pnl = h.get("unrealized_pnl_pct")
+            div_pnl = h.get("total_return_with_div_pct")
+            val_twd = h.get("position_value_twd")
+            if div_pnl is not None:
+                pnl_txt = f"｜不含息 {fmt_signed(pnl, 1, '%')} / 含息 {fmt_signed(div_pnl, 1, '%')}"
+            elif pnl is not None:
+                pnl_txt = f"｜估計損益 {fmt_signed(pnl, 1, '%')}"
+            elif val_twd is not None:
+                pnl_txt = f"｜市值約 NT${val_twd:,.0f}"
+            else:
+                pnl_txt = ""
+            lines.append(
+                f"{badge} <b>{_esc(h.get('code'))} {_esc(h.get('name'))}</b> → "
+                f"<b>{_esc(h.get('action'))}</b>{_esc(pnl_txt)}"
+            )
+            for pt in (h.get("key_points") or [])[:3]:
+                lines.append(f"  • 重點：{_esc(pt)}")
+            if h.get("why_sell"):
+                lines.append(f"  • <b>賣出評估</b>：{_esc(h['why_sell'])}")
+            benefits = h.get("sell_benefits") or []
+            if benefits:
+                lines.append(f"  • <b>賣的好處</b>：{_esc(benefits[0])}")
+                for extra_b in benefits[1:2]:
+                    lines.append(f"    - {_esc(extra_b)}")
+            if h.get("hold_and_defense"):
+                lines.append(f"  • 防守／續抱：{_esc(h['hold_and_defense'])}")
+            lines.append("")
+
+    lines.append("3️⃣ <b>【精選觀察：可以買什麼？】</b>")
+    if not brief.buy_picks:
+        lines.append("• 今日無符合多因子門檻之優先候選標的。")
+    else:
+        for idx, p in enumerate(brief.buy_picks, start=1):
+            score_txt = f"（{p['total_score']}分）" if p.get("total_score") is not None else ""
+            lines.append(f"🎯 <b>{idx}. {_esc(p.get('code'))} {_esc(p.get('name'))}</b>{_esc(score_txt)}")
+            for wb in (p.get("why_buy") or [])[:3]:
+                lines.append(f"  • <b>為什麼買</b>：{_esc(wb)}")
+            for kp in (p.get("key_points") or [])[:2]:
+                lines.append(f"  • 亮點：{_esc(kp)}")
+            lines.append(f"  • 觀察區間：<code>{_esc(p.get('watch_entry_zone', 'N/A'))}</code>")
+            lines.append(f"  • 失效停損：<code>{_esc(p.get('invalidation_level', 'N/A'))}</code>")
+            for rk in (p.get("risks") or [])[:1]:
+                lines.append(f"  • ⚠️ 風險：{_esc(rk)}")
+            lines.append("")
+
+    lines.append("4️⃣ <b>【關鍵消息與風險提醒】</b>")
+    for item in brief.catalysts_and_risks[:4]:
+        lines.append(f"• {_esc(item)}")
+
+    if public_report_url.strip():
+        lines.append("")
+        lines.append(f"🌐 完整圖表與詳細報告：{_esc(public_report_url.strip())}")
+
+    lines.append("")
+    lines.append("🕒 <i>台股委託：整股 08:30–13:30｜盤中零股 09:00–13:30｜盤後定價/零股 14:30 撮合</i>")
+    lines.append(f"⚠️ <i>{_esc(brief.disclaimer)}</i>")
     return "\n".join(lines).strip()
 
 

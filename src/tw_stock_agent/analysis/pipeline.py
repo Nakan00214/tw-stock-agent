@@ -212,17 +212,25 @@ def run_data_pipeline(
             add_code(q.code)
 
     # 5. Fetch 6-month OHLCV history concurrently for TW stocks/ETFs
-    def _fetch_tech(code: str) -> tuple[str, TechnicalSnapshot | None]:
+    def _fetch_tech(code: str) -> tuple[str, TechnicalSnapshot | None, list[dict[str, Any]]]:
         mkt = quotes[code].market if code in quotes else "TWSE"
         bars = macro_col.fetch_stock_history(code, market=mkt)
-        return code, compute_technicals(bars)
+        return code, compute_technicals(bars), bars
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         futures = [pool.submit(_fetch_tech, code) for code in candidate_pool if code not in tech_map]
         for fut in as_completed(futures):
             try:
-                code, snap = fut.result()
+                code, snap, bars = fut.result()
                 tech_map[code] = snap
+                if len(bars) >= 2 and code in quotes and bars[-1]["date"] > quotes[code].date:
+                    q_obj = quotes[code]
+                    c_new = float(bars[-1]["close"])
+                    c_prev = float(bars[-2]["close"])
+                    q_obj.date = bars[-1]["date"]
+                    q_obj.close = round(c_new, 2)
+                    q_obj.change = round(c_new - c_prev, 2)
+                    q_obj.change_pct = round(((c_new - c_prev) / c_prev) * 100.0, 2) if c_prev > 0 else q_obj.change_pct
             except Exception:
                 continue
 

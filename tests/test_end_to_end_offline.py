@@ -16,9 +16,11 @@ def test_end_to_end_offline_demo(tmp_path: Path, monkeypatch) -> None:
 
     result = run_agent(root_dir=tmp_path, mode="post_market", dry_run=True, offline_demo=True)
     assert result["market_date"] == "2026-11-30"
+    assert Path(result["telegram_path"]).exists()
     assert Path(result["whatsapp_path"]).exists()
     assert Path(result["markdown_path"]).exists()
     assert Path(result["html_path"]).exists()
-    wa_text = Path(result["whatsapp_path"]).read_text(encoding="utf-8")
-    assert "台積電" in wa_text
-    assert "聯發科" in wa_text
+    tg_text = Path(result["telegram_path"]).read_text(encoding="utf-8")
+    assert "<b>台股 AI 盤後完整總結</b>" in tg_text
+    assert "台積電" in tg_text
+    assert "聯發科" in tg_text

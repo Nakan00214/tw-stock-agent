@@ -103,6 +103,7 @@ class HoldingPosition:
     target_price: float | None = None
     custom_stop_loss: float | None = None
     market: str = "AUTO"  # "AUTO" | "TWSE" | "TPEX" | "US"
+    dividends_received: float = 0.0
 
 
 @dataclass
@@ -122,6 +123,7 @@ class HoldingVerdict:
     key_points: list[str]
     position_value_twd: float | None = None
     currency: str = "TWD"
+    total_return_with_div_pct: float | None = None
 
 
 @dataclass

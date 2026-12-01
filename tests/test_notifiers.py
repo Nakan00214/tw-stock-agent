@@ -50,3 +50,17 @@ def test_whatsapp_callmebot_chunks(monkeypatch) -> None:
     res = send_whatsapp_callmebot(http, "A\n\nB", max_chars=100)
     assert res == ["Message queued"]
     assert http.get_text.called
+
+
+def test_send_telegram_html_and_fallback(monkeypatch) -> None:
+    from tw_stock_agent.notifiers.companions import send_telegram
+
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:abc")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "999888")
+
+    http = HttpClient()
+    http.post_json = MagicMock(side_effect=[RuntimeError("HTML parse failed"), {"ok": True}])
+    res = send_telegram(http, "<b>Test</b>", parse_mode="HTML")
+    assert len(res) == 1
+    assert res[0]["ok"] is True
+    assert http.post_json.call_count == 2

@@ -184,7 +184,12 @@ def _synthesize_rule_based(bundle: AnalysisBundle, provider_label: str) -> Daily
         f"自營商 {fmt_signed(m.dealer_market_net_bil, 1, '億')}，合計 {fmt_signed(m.total_inst_market_net_bil, 1, '億')}。"
     )
 
-    action_plan_today = f"市場格局判定為「{m.market_regime}」，建議參考總持股水位：{m.suggested_exposure}。"
+    mode_note = (
+        "（盤前提醒：整股委託 08:30–13:30／盤中零股 09:00–13:30／盤後定價與零股 14:30）"
+        if bundle.mode == "pre_market"
+        else "（盤後彙整：供隔日 08:30 開盤與 09:00 零股盤參考）"
+    )
+    action_plan_today = f"市場格局判定為「{m.market_regime}」，建議參考總持股水位：{m.suggested_exposure}。{mode_note}"
 
     holdings_briefs: list[dict[str, Any]] = []
     for h in bundle.holdings:
@@ -200,6 +205,7 @@ def _synthesize_rule_based(bundle: AnalysisBundle, provider_label: str) -> Daily
                 "action": h.action,
                 "urgency": h.urgency,
                 "unrealized_pnl_pct": h.unrealized_pnl_pct,
+                "total_return_with_div_pct": h.total_return_with_div_pct,
                 "position_value_twd": h.position_value_twd,
                 "currency": h.currency,
                 "key_points": h.key_points[:4],

@@ -14,6 +14,7 @@ from tw_stock_agent.notifiers.dispatcher import dispatch_notifications
 from tw_stock_agent.reporting.formatter import (
     format_html_dashboard,
     format_markdown_report,
+    format_telegram_digest,
     format_whatsapp_digest,
 )
 
@@ -37,16 +38,19 @@ def run_agent(
     brief = synthesize_brief(bundle, allow_fallback=allow_fallback)
 
     public_url = (os.environ.get("PUBLIC_REPORT_URL") or "").strip()
+    telegram_text = format_telegram_digest(brief, public_report_url=public_url)
     whatsapp_text = format_whatsapp_digest(brief, public_report_url=public_url)
     markdown_text = format_markdown_report(brief)
     html_text = format_html_dashboard(brief)
 
     out_dir = cfg.output_dir
     out_dir.mkdir(parents=True, exist_ok=True)
+    tg_path = out_dir / "latest_telegram.txt"
     wa_path = out_dir / "latest_whatsapp.txt"
     md_path = out_dir / "latest.md"
     html_path = out_dir / "latest.html"
 
+    tg_path.write_text(telegram_text, encoding="utf-8")
     wa_path.write_text(whatsapp_text, encoding="utf-8")
     md_path.write_text(markdown_text, encoding="utf-8")
     html_path.write_text(html_text, encoding="utf-8")
@@ -70,11 +74,13 @@ def run_agent(
         markdown_text=markdown_text,
         html_text=html_text,
         dry_run=dry_run,
+        telegram_text=telegram_text,
     )
 
     return {
         "market_date": brief.market_date,
         "llm_provider": brief.llm_provider_used,
+        "telegram_path": str(tg_path),
         "whatsapp_path": str(wa_path),
         "markdown_path": str(md_path),
         "html_path": str(html_path),

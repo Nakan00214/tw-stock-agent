@@ -68,6 +68,21 @@ def evaluate_holding(
         else None
     )
 
+    total_return_with_div_pct: float | None = None
+    if (
+        position.dividends_received > 0
+        and has_cost
+        and position.avg_cost is not None
+        and pos_val_native is not None
+        and position.shares > 0
+    ):
+        total_cost_native = position.avg_cost * position.shares
+        if total_cost_native > 0:
+            total_return_with_div_pct = round(
+                ((pos_val_native + position.dividends_received - total_cost_native) / total_cost_native) * 100.0,
+                2,
+            )
+
     sell_reasons: list[str] = []
     trim_reasons: list[str] = []
     hold_reasons: list[str] = []
@@ -81,15 +96,22 @@ def evaluate_holding(
             else (f"NT${pos_val_twd:,.0f}" if pos_val_twd is not None else "N/A")
         )
         if has_cost and position.avg_cost is not None:
+            div_txt = (
+                f"；含累積配息 {prefix}{position.dividends_received:,.0f} 後含息報酬 {fmt_signed(total_return_with_div_pct, 2, '%')}"
+                if total_return_with_div_pct is not None
+                else ""
+            )
             key_points.append(
                 f"現價 {prefix}{fmt_num(close)}（日漲跌 {fmt_signed(quote.change_pct if quote else None, 2, '%')}），"
-                f"持有 {shares_str}（市值 {val_str}），成本 {prefix}{fmt_num(position.avg_cost)}，估計損益 {fmt_signed(net_pnl_pct, 2, '%')}"
+                f"持有 {shares_str}（市值 {val_str}），成本 {prefix}{fmt_num(position.avg_cost)}，不含息估計損益 {fmt_signed(net_pnl_pct, 2, '%')}{div_txt}"
             )
         else:
             key_points.append(
                 f"現價 {prefix}{fmt_num(close)}（日漲跌 {fmt_signed(quote.change_pct if quote else None, 2, '%')}），"
                 f"持有 {shares_str}（市值約 {val_str}，未填成本故以線型與籌碼診斷）"
             )
+        if currency == "TWD" and 0 < position.shares < 1000:
+            key_points.append("零股執行提醒：盤中零股 09:00–13:30 撮合較即時、盤後零股 13:40–14:30 於 14:30 一次撮合")
 
     # 1. Hard stop loss or custom stop loss
     if close is not None and position.custom_stop_loss and close <= position.custom_stop_loss:
@@ -227,6 +249,7 @@ def evaluate_holding(
         key_points=key_points,
         position_value_twd=pos_val_twd,
         currency=currency,
+        total_return_with_div_pct=total_return_with_div_pct,
     )
 
 

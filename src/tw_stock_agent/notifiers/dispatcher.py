@@ -23,9 +23,11 @@ def dispatch_notifications(
     markdown_text: str,
     html_text: str,
     dry_run: bool = False,
+    telegram_text: str | None = None,
 ) -> dict[str, Any]:
     notif_cfg = cfg.settings.get("notifications", {})
     channels = notif_cfg.get("enabled_channels", [])
+    tg_max = int(notif_cfg.get("telegram_max_chars", 3900))
     wa_max = int(notif_cfg.get("whatsapp_max_chars_per_message", 1800))
     wa_cloud_max = int(notif_cfg.get("whatsapp_cloud_max_chars", 3600))
     public_url = (os.environ.get("PUBLIC_REPORT_URL") or "").strip()
@@ -38,7 +40,16 @@ def dispatch_notifications(
 
     for ch in channels:
         try:
-            if ch == "whatsapp_cloud":
+            if ch == "telegram":
+                res = send_telegram(
+                    http,
+                    telegram_text if telegram_text is not None else whatsapp_text,
+                    parse_mode="HTML" if telegram_text is not None else "",
+                    max_chars=tg_max,
+                )
+                if res:
+                    results[ch] = f"sent ({len(res)} msg)"
+            elif ch == "whatsapp_cloud":
                 res = send_whatsapp_cloud(http, whatsapp_text, brief, max_chars=wa_cloud_max, public_url=public_url)
                 if res:
                     results[ch] = f"sent ({len(res)} msg)"
@@ -48,10 +59,6 @@ def dispatch_notifications(
                     results[ch] = f"sent ({len(res)} msg)"
             elif ch == "whatsapp_twilio":
                 res = send_whatsapp_twilio(whatsapp_text, max_chars=min(wa_max, 1500))
-                if res:
-                    results[ch] = f"sent ({len(res)} msg)"
-            elif ch == "telegram":
-                res = send_telegram(http, whatsapp_text)
                 if res:
                     results[ch] = f"sent ({len(res)} msg)"
             elif ch == "discord":

@@ -2,7 +2,9 @@ name: Taiwan Stock AI Daily Brief
 
 on:
   schedule:
-    # 台灣時間 (TST, UTC+8) 週一至週五 15:25 盤後執行（此時 TWSE T86 與三大法人統計通常已公布）
+    # 台灣時間 (TST, UTC+8) 週一至週五 08:15 盤前簡報（趕在 08:30 整股委託與 09:00 零股開盤前）
+    - cron: "15 0 * * 1-5"
+    # 台灣時間 (TST, UTC+8) 週一至週五 15:25 盤後總結（此時三大法人 T86 與融資融券通常已公布）
     - cron: "25 7 * * 1-5"
   workflow_dispatch:
     inputs:
@@ -52,6 +54,9 @@ jobs:
           OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL || 'https://api.openai.com/v1' }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ANTHROPIC_MODEL: ${{ vars.ANTHROPIC_MODEL || 'claude-sonnet-4-20250514' }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           WHATSAPP_CLOUD_TOKEN: ${{ secrets.WHATSAPP_CLOUD_TOKEN }}
           WHATSAPP_CLOUD_PHONE_NUMBER_ID: ${{ secrets.WHATSAPP_CLOUD_PHONE_NUMBER_ID }}
           WHATSAPP_CLOUD_TO: ${{ secrets.WHATSAPP_CLOUD_TO }}
@@ -63,9 +68,6 @@ jobs:
           TWILIO_AUTH_TOKEN: ${{ secrets.TWILIO_AUTH_TOKEN }}
           TWILIO_WHATSAPP_FROM: ${{ secrets.TWILIO_WHATSAPP_FROM }}
           TWILIO_WHATSAPP_TO: ${{ secrets.TWILIO_WHATSAPP_TO }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           SMTP_HOST: ${{ secrets.SMTP_HOST }}
           SMTP_PORT: ${{ vars.SMTP_PORT || '587' }}
           SMTP_USER: ${{ secrets.SMTP_USER }}
@@ -74,7 +76,13 @@ jobs:
           FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
           PUBLIC_REPORT_URL: ${{ vars.PUBLIC_REPORT_URL || '' }}
         run: |
-          MODE="${{ github.event.inputs.mode || 'post_market' }}"
+          if [ -n "${{ github.event.inputs.mode }}" ]; then
+            MODE="${{ github.event.inputs.mode }}"
+          elif [ "${{ github.event.schedule }}" = "15 0 * * 1-5" ]; then
+            MODE="pre_market"
+          else
+            MODE="post_market"
+          fi
           DRY_FLAG=""
           if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
             DRY_FLAG="--dry-run"

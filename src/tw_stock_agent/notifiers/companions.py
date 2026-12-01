@@ -12,7 +12,7 @@ from tw_stock_agent.notifiers.whatsapp import split_message
 from tw_stock_agent.utils.http import HttpClient
 
 
-def send_telegram(http: HttpClient, text: str) -> list[dict[str, Any]]:
+def send_telegram(http: HttpClient, text: str, parse_mode: str = "HTML", max_chars: int = 3900) -> list[dict[str, Any]]:
     token = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
     chat_id = (os.environ.get("TELEGRAM_CHAT_ID") or "").strip()
     if not (token and chat_id):
@@ -20,12 +20,23 @@ def send_telegram(http: HttpClient, text: str) -> list[dict[str, Any]]:
 
     url = f"https://api.telegram.org/bot{token}/sendMessage"
     results = []
-    for chunk in split_message(text, max_chars=3900):
-        res = http.post_json(
-            url,
-            payload={"chat_id": chat_id, "text": chunk, "disable_web_page_preview": True},
-            timeout=15.0,
-        )
+    for chunk in split_message(text, max_chars=max_chars):
+        payload: dict[str, Any] = {
+            "chat_id": chat_id,
+            "text": chunk,
+            "disable_web_page_preview": True,
+        }
+        if parse_mode:
+            payload["parse_mode"] = parse_mode
+        try:
+            res = http.post_json(url, payload=payload, timeout=15.0)
+        except Exception:
+            if parse_mode:
+                # Fallback to plain text if Telegram rejects HTML tags
+                payload.pop("parse_mode", None)
+                res = http.post_json(url, payload=payload, timeout=15.0)
+            else:
+                raise
         results.append(res)
     return results
 

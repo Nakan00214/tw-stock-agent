@@ -71,31 +71,18 @@ holdings:
 
 ---
 
-## WhatsApp 推播設定說明（重要）
+## Telegram 推播設定（1 分鐘完成、完全免費）
 
-系統支援三種 WhatsApp 推播模式，只需設定其中一種環境變數即可：
+Telegram 官方 Bot API 不需要企業帳號審核，也沒有 24 小時視窗限制：
 
-### 方式 A：Meta 官方 WhatsApp Cloud API（最正規、適合長期穩定使用）
-* 環境變數：
-  * `WHATSAPP_CLOUD_TOKEN`
-  * `WHATSAPP_CLOUD_PHONE_NUMBER_ID`
-  * `WHATSAPP_CLOUD_TO`（例如 `886912345678`，不含 `+`）
-  * 選填：`WHATSAPP_CLOUD_TEMPLATE_NAME`、`WHATSAPP_CLOUD_TEMPLATE_LANG`
-* **Meta 24 小時規則提醒**：
-  Meta 官方 API 規定若「收件人過去 24 小時內沒有主動傳訊息給你的商業號碼」，直接發自由格式長文字會被擋（錯誤碼 `131047`），必須改送事先通過審核的 **Template 範本訊息**。
-  * 本程式已內建自動處理：若在 24 小時視窗內會直接送出完整簡報；若遇到 `131047` 且有設 `WHATSAPP_CLOUD_TEMPLATE_NAME`，會自動改用範本發送摘要（並可附上 `PUBLIC_REPORT_URL`）。
-  * 個人測試最簡單的用法：每天早上或盤中先隨意傳一句「hi」給你的測試號，或設定一個含 3 個變數（日期、一句話總結、建議連結）的 Utility Template。
+1. 在 Telegram 搜尋 **`@BotFather`**，傳送 `/newbot`，依指示輸入名稱後拿到一串 `TELEGRAM_BOT_TOKEN`。
+2. 點開你剛建立的 Bot，按一次 **Start**（很重要，Bot 才能主動傳訊給你）。
+3. 在 Telegram 搜尋 **`@userinfobot`** 傳任意訊息，取得你的數字 ID，即為 `TELEGRAM_CHAT_ID`。
+4. 把這兩個值放進 `.env`（本機）或 GitHub Repo 的 **Settings → Secrets and variables → Actions → Secrets**：
+   - `TELEGRAM_BOT_TOKEN`
+   - `TELEGRAM_CHAT_ID`
 
-### 方式 B：CallMeBot 個人免費 WhatsApp API（設定最快、免企業帳號）
-* 適合個人快速測試與接收摘要推播（提醒：訊息會經過第三方免費服務轉發，**請勿在簡報中放入券商帳號、真實姓名或銀行資訊**）。
-* 啟用方式：依 CallMeBot 說明將機器人電話加入通訊錄並傳送 `"I allow callmebot to send me messages"` 取得 `apikey`。
-* 設定環境變數：
-  * `WHATSAPP_CALLMEBOT_PHONE`（例：`+886912345678`）
-  * `WHATSAPP_CALLMEBOT_APIKEY`
-* 本程式會自動把長報告依段落優雅拆成多則短訊送出，避免被截斷。
-
-### 方式 C：Twilio WhatsApp / 或同時搭配 Telegram・Discord・Email
-* 也可在 `.env` 或 GitHub Secrets 同時設定 `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` 或 `DISCORD_WEBHOOK_URL`，當作長篇報告的備援視窗。
+> 系統也保留了 Discord Webhook、Email（SMTP）與 WhatsApp（Cloud API / CallMeBot / Twilio）介面；只要不填對應環境變數就會自動略過。
 
 ---
 
@@ -112,11 +99,14 @@ holdings:
 
 ## 部署到 GitHub Actions 自動排程（免開電腦）
 
-1. 將此專案推到你的 GitHub 私有（建議 Private）Repository。
-2. 進入 GitHub Repo → **Settings → Secrets and variables → Actions**：
-   * 在 **Secrets** 新增你選擇的 AI 金鑰（如 `GEMINI_API_KEY`）與 WhatsApp 憑證（如 `WHATSAPP_CALLMEBOT_PHONE` / `WHATSAPP_CALLMEBOT_APIKEY` 或 `WHATSAPP_CLOUD_*`）。
-   * 如有需要可在 **Variables** 設定 `LLM_PROVIDER`、`GEMINI_MODEL`、`PUBLIC_REPORT_URL`。
-3. Workflow 預設於**台灣時間週一至週五 15:25** 自動執行，也可到 **Actions → Taiwan Stock AI Daily Brief → Run workflow** 隨時手動測試。
+1. 確認此專案已推送到你的 **Private（私人）** GitHub Repository（因 `config/portfolio.yaml` 含個人持股與成本）。
+2. 進入 GitHub Repo → **Settings → Secrets and variables → Actions → Secrets**，新增：
+   - `TELEGRAM_BOT_TOKEN`、`TELEGRAM_CHAT_ID`
+   - 一組 AI 模型金鑰（如 `GEMINI_API_KEY`、`OPENAI_API_KEY` 或 `ANTHROPIC_API_KEY`；若暫不填也會自動使用規則引擎）
+3. Workflow 預設於**台灣時間週一至週五**兩時段自動執行：
+   - **08:15 TST（盤前開盤簡報）**：趕在 `08:30` 整股委託與 `09:00` 盤中零股開盤前推送美股／`QQQ` 收盤與今日關注清單。
+   - **15:25 TST（盤後完整總結）**：於三大法人與融資融券公布後推送完整籌碼＋技術分析與持股處置建議。
+   - 也可隨時到 **Actions → Taiwan Stock AI Daily Brief → Run workflow** 手動立即執行測試。
 
 ---
 

@@ -81,6 +81,7 @@ def load_config(
                 target_price=float(item["target_price"]) if item.get("target_price") else None,
                 custom_stop_loss=float(item["custom_stop_loss"]) if item.get("custom_stop_loss") else None,
                 market=str(item.get("market", "AUTO")).strip().upper() or "AUTO",
+                dividends_received=float(item.get("dividends_received") or 0.0),
             )
         )
 

@@ -45,15 +45,15 @@ strategy:
     catalysts_risk: 15
 
 notifications:
-  # 依序嘗試或同時發送所有已設定憑證的通道
+  # 優先使用 Telegram（免費、設定最快、不限 24 小時視窗），其餘通道有設環境變數才會觸發
   enabled_channels:
-    - "whatsapp_cloud"
-    - "whatsapp_callmebot"
-    - "whatsapp_twilio"
     - "telegram"
     - "discord"
     - "email"
-  # WhatsApp 若用 CallMeBot 建議分則長度上限 (避免訊息過長被截斷)
+    - "whatsapp_cloud"
+    - "whatsapp_callmebot"
+    - "whatsapp_twilio"
+  # 訊息每則安全長度上限
+  telegram_max_chars: 3900
   whatsapp_max_chars_per_message: 1800
-  # WhatsApp Cloud API 每則最大長度上限
   whatsapp_cloud_max_chars: 3600
