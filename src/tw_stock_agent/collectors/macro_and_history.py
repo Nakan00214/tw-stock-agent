@@ -209,26 +209,28 @@ class MacroAndHistoryCollector:
         except Exception:
             return {}
 
-    def _latest_and_pct(self, symbol: str) -> tuple[float | None, float | None, str | None]:
-        bars = self.fetch_yahoo_ohlcv(symbol, range_str="1mo")
+    def _latest_and_pct(
+        self, symbol: str, range_str: str = "1mo"
+    ) -> tuple[float | None, float | None, str | None, list[dict[str, Any]]]:
+        bars = self.fetch_yahoo_ohlcv(symbol, range_str=range_str)
         if len(bars) < 2:
             if len(bars) == 1:
-                return round(bars[0]["close"], 2), None, bars[0]["date"]
-            return None, None, None
+                return round(bars[0]["close"], 2), None, bars[0]["date"], bars
+            return None, None, None, []
         curr = bars[-1]["close"]
         prev = bars[-2]["close"]
         pct = ((curr - prev) / prev) * 100.0 if prev else None
-        return round(curr, 2), (round(pct, 2) if pct is not None else None), bars[-1]["date"]
+        return round(curr, 2), (round(pct, 2) if pct is not None else None), bars[-1]["date"], bars
 
     def fetch_macro_snapshot(self, inst_summary: dict[str, float | None] | None = None) -> MacroSnapshot:
-        taiex_c, taiex_pct, taiex_date = self._latest_and_pct("^TWII")
-        tpex_c, tpex_pct, _ = self._latest_and_pct("^TWOII")
-        _, sox_pct, _ = self._latest_and_pct("^SOX")
-        _, nq_pct, _ = self._latest_and_pct("^IXIC")
-        _, sp_pct, _ = self._latest_and_pct("^GSPC")
-        tsm_c, tsm_pct, _ = self._latest_and_pct("TSM")
-        fx_c, _, _ = self._latest_and_pct("TWD=X")
-        vix_c, _, _ = self._latest_and_pct("^VIX")
+        taiex_c, taiex_pct, taiex_date, taiex_bars = self._latest_and_pct("^TWII", range_str="3mo")
+        tpex_c, tpex_pct, _, _ = self._latest_and_pct("^TWOII")
+        _, sox_pct, _, _ = self._latest_and_pct("^SOX")
+        _, nq_pct, _, _ = self._latest_and_pct("^IXIC")
+        _, sp_pct, _, _ = self._latest_and_pct("^GSPC")
+        tsm_c, tsm_pct, _, _ = self._latest_and_pct("TSM")
+        fx_c, _, _, _ = self._latest_and_pct("TWD=X")
+        vix_c, _, _, _ = self._latest_and_pct("^VIX")
 
         inst = inst_summary or {}
         total_inst = inst.get("total_inst_market_net_bil")
@@ -257,6 +259,7 @@ class MacroAndHistoryCollector:
             total_inst_market_net_bil=total_inst,
             market_regime=regime,
             suggested_exposure=exposure,
+            taiex_history=taiex_bars[-45:],
         )
 
     @staticmethod

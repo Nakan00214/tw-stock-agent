@@ -11,6 +11,7 @@ from tw_stock_agent.analysis.pipeline import build_demo_bundle, run_data_pipelin
 from tw_stock_agent.config import load_config
 from tw_stock_agent.llm.synthesizer import synthesize_brief
 from tw_stock_agent.notifiers.dispatcher import dispatch_notifications
+from tw_stock_agent.reporting.charts import render_brief_charts
 from tw_stock_agent.reporting.formatter import (
     format_html_dashboard,
     format_markdown_report,
@@ -37,14 +38,24 @@ def run_agent(
     allow_fallback = bool(cfg.settings.get("report", {}).get("allow_rule_based_fallback", True))
     brief = synthesize_brief(bundle, allow_fallback=allow_fallback)
 
-    public_url = (os.environ.get("PUBLIC_REPORT_URL") or "").strip()
-    telegram_text = format_telegram_digest(brief, public_report_url=public_url)
-    whatsapp_text = format_whatsapp_digest(brief, public_report_url=public_url)
-    markdown_text = format_markdown_report(brief)
-    html_text = format_html_dashboard(brief)
-
     out_dir = cfg.output_dir
     out_dir.mkdir(parents=True, exist_ok=True)
+    chart_paths: list[Path] = []
+    try:
+        chart_paths = render_brief_charts(brief, out_dir)
+    except Exception:
+        chart_paths = []
+
+    public_url = (os.environ.get("PUBLIC_REPORT_URL") or "").strip()
+    telegram_text = format_telegram_digest(
+        brief,
+        public_report_url=public_url,
+        compact_with_charts=bool(chart_paths),
+    )
+    whatsapp_text = format_whatsapp_digest(brief, public_report_url=public_url)
+    markdown_text = format_markdown_report(brief)
+    html_text = format_html_dashboard(brief, chart_paths=chart_paths)
+
     tg_path = out_dir / "latest_telegram.txt"
     wa_path = out_dir / "latest_whatsapp.txt"
     md_path = out_dir / "latest.md"
@@ -75,11 +86,13 @@ def run_agent(
         html_text=html_text,
         dry_run=dry_run,
         telegram_text=telegram_text,
+        chart_paths=chart_paths,
     )
 
     return {
         "market_date": brief.market_date,
         "llm_provider": brief.llm_provider_used,
+        "chart_paths": json.dumps([str(p) for p in chart_paths], ensure_ascii=False),
         "telegram_path": str(tg_path),
         "whatsapp_path": str(wa_path),
         "markdown_path": str(md_path),

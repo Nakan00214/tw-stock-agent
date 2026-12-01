@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Any
 
 from tw_stock_agent.config import AppConfig
@@ -24,6 +25,7 @@ def dispatch_notifications(
     html_text: str,
     dry_run: bool = False,
     telegram_text: str | None = None,
+    chart_paths: list[Path] | None = None,
 ) -> dict[str, Any]:
     notif_cfg = cfg.settings.get("notifications", {})
     channels = notif_cfg.get("enabled_channels", [])
@@ -37,6 +39,10 @@ def dispatch_notifications(
 
     http = HttpClient(timeout_sec=20.0)
     results: dict[str, Any] = {}
+    chart_captions = [
+        f"📊 <b>圖 1｜{brief.market_date} 大盤戰情＆持股防守刻度尺</b>",
+        f"📈 <b>圖 2｜持股 35 日 K 線均線＆精選買進評分圖</b>",
+    ]
 
     for ch in channels:
         try:
@@ -46,9 +52,12 @@ def dispatch_notifications(
                     telegram_text if telegram_text is not None else whatsapp_text,
                     parse_mode="HTML" if telegram_text is not None else "",
                     max_chars=tg_max,
+                    photo_paths=chart_paths,
+                    photo_captions=chart_captions if chart_paths else None,
                 )
                 if res:
-                    results[ch] = f"sent ({len(res)} msg)"
+                    n_imgs = len(chart_paths) if chart_paths else 0
+                    results[ch] = f"sent ({n_imgs} img + {max(1, len(res) - n_imgs)} msg)" if n_imgs else f"sent ({len(res)} msg)"
             elif ch == "whatsapp_cloud":
                 res = send_whatsapp_cloud(http, whatsapp_text, brief, max_chars=wa_cloud_max, public_url=public_url)
                 if res:

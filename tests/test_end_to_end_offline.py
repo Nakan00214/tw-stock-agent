@@ -20,6 +20,17 @@ def test_end_to_end_offline_demo(tmp_path: Path, monkeypatch) -> None:
     assert Path(result["whatsapp_path"]).exists()
     assert Path(result["markdown_path"]).exists()
     assert Path(result["html_path"]).exists()
+
+    import json as _json
+
+    chart_paths = _json.loads(result["chart_paths"])
+    assert len(chart_paths) == 2
+    for cp in chart_paths:
+        assert Path(cp).exists() and Path(cp).stat().st_size > 10_000
+
+    html_text = Path(result["html_path"]).read_text(encoding="utf-8")
+    assert "data:image/png;base64," in html_text
+
     tg_text = Path(result["telegram_path"]).read_text(encoding="utf-8")
     assert "<b>台股 AI 盤後完整總結</b>" in tg_text
     assert "台積電" in tg_text

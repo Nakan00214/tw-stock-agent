@@ -64,3 +64,33 @@ def test_send_telegram_html_and_fallback(monkeypatch) -> None:
     assert len(res) == 1
     assert res[0]["ok"] is True
     assert http.post_json.call_count == 2
+
+
+def test_send_telegram_with_photos(tmp_path, monkeypatch) -> None:
+    from tw_stock_agent.notifiers.companions import send_telegram
+
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:abc")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "999888")
+
+    img1 = tmp_path / "card_overview.png"
+    img2 = tmp_path / "card_charts.png"
+    img1.write_bytes(b"\x89PNG\r\n\x1a\nfake1")
+    img2.write_bytes(b"\x89PNG\r\n\x1a\nfake2")
+
+    http = HttpClient()
+    mock_photo_resp = MagicMock()
+    mock_photo_resp.raise_for_status = MagicMock()
+    mock_photo_resp.json.return_value = {"ok": True, "result": {"photo": []}}
+    http.session.post = MagicMock(return_value=mock_photo_resp)
+    http.post_json = MagicMock(return_value={"ok": True})
+
+    res = send_telegram(
+        http,
+        "<b>Summary</b>",
+        parse_mode="HTML",
+        photo_paths=[img1, img2],
+        photo_captions=["Cap 1", "Cap 2"],
+    )
+    assert len(res) == 3
+    assert http.session.post.call_count == 2
+    assert http.post_json.call_count == 1

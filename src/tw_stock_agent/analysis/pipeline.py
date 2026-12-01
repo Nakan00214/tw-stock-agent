@@ -163,7 +163,7 @@ def run_data_pipeline(
     max_mkt_news = int(cfg.settings.get("report", {}).get("max_market_news", 5))
     macro.headlines = news_col.fetch_market_headlines(limit=max_mkt_news)
 
-    market_date = latest_twse_date or macro.as_of_date
+    market_date = max([d for d in (latest_twse_date, macro.as_of_date) if d], default=now_taipei().strftime("%Y-%m-%d"))
 
     # 4. Build target symbol set (holdings + watchlist + scan_universe + top institutional buyers)
     ds_cfg = cfg.settings.get("data_sources", {})
@@ -174,6 +174,7 @@ def run_data_pipeline(
 
     # Pre-fetch US holdings (e.g. QQQ) directly via Yahoo Finance
     tech_map: dict[str, TechnicalSnapshot | None] = {}
+    bars_map: dict[str, list[dict[str, Any]]] = {}
     us_holding_codes: set[str] = set()
     for pos in cfg.holdings:
         if pos.market == "US" or (pos.code not in quotes and is_us_symbol(pos.code)):
@@ -182,6 +183,7 @@ def run_data_pipeline(
             if us_q:
                 quotes[pos.code] = us_q
             if us_bars:
+                bars_map[pos.code] = us_bars[-45:]
                 tech_map[pos.code] = compute_technicals(us_bars)
 
     holding_codes = [h.code for h in cfg.holdings]
@@ -227,6 +229,8 @@ def run_data_pipeline(
             try:
                 code, snap, bars = fut.result()
                 tech_map[code] = snap
+                if bars:
+                    bars_map[code] = bars[-45:]
                 if len(bars) >= 2 and code in quotes and bars[-1]["date"] > quotes[code].date:
                     q_obj = quotes[code]
                     c_new = float(bars[-1]["close"])
@@ -267,6 +271,7 @@ def run_data_pipeline(
             inst_streak=streak,
             usd_twd=macro.usd_twd,
         )
+        verdict.price_history = bars_map.get(pos.code, [])
         holding_verdicts.append(verdict)
 
     # 7. Score Buy Candidates (excluding stocks already in holdings unless user wants add-on, better exclude holdings from "new buy")
@@ -316,6 +321,7 @@ def run_data_pipeline(
         pick.key_points = enriched.key_points
         pick.risks = enriched.risks
         pick.news = stock_news
+        pick.price_history = bars_map.get(code, [])
 
     top_picks.sort(key=lambda c: c.total_score, reverse=True)
 
@@ -331,6 +337,32 @@ def run_data_pipeline(
         watchlist_summary=watchlist_summary,
         data_warnings=warnings,
     )
+
+
+def _demo_bars(start_close: float, end_close: float, count: int = 35) -> list[dict[str, Any]]:
+    import datetime as dt
+    import math
+
+    end_d = dt.date(2026, 11, 30)
+    out: list[dict[str, Any]] = []
+    for i in range(count):
+        ratio = i / max(1, count - 1)
+        wiggle = math.sin(i * 0.55) * (abs(end_close - start_close) * 0.14 + end_close * 0.008)
+        c = round(start_close + (end_close - start_close) * ratio + (wiggle if i < count - 1 else 0.0), 2)
+        prev_c = out[-1]["close"] if out else round(c * 0.995, 2)
+        o = round((prev_c + c) / 2.0, 2)
+        spread = abs(c - o) + c * 0.009
+        out.append(
+            {
+                "date": (end_d - dt.timedelta(days=count - 1 - i)).isoformat(),
+                "open": o,
+                "high": round(max(o, c) + spread * 0.55, 2),
+                "low": round(min(o, c) - spread * 0.55, 2),
+                "close": c,
+                "volume": int(18_000_000 * (0.85 + 0.35 * ((i * 7) % 5) / 4.0)),
+            }
+        )
+    return out
 
 
 def build_demo_bundle() -> AnalysisBundle:
@@ -358,6 +390,7 @@ def build_demo_bundle() -> AnalysisBundle:
             NewsItem("費半指數勁揚 1.65%，台積電 ADR 溢價擴大領漲半導體族群", "示範新聞", "2026-11-30"),
             NewsItem("三大法人合計買超台股 193 億元，外資終止連賣轉站買方", "示範新聞", "2026-11-30"),
         ],
+        taiex_history=_demo_bars(22650.0, 23450.5),
     )
 
     h1_pos = HoldingPosition("2330", "台積電", 1000, 980.0, "AI 先進製程", 1200.0, 910.0)
@@ -378,6 +411,7 @@ def build_demo_bundle() -> AnalysisBundle:
         {},
         {"foreign_streak_days": 3, "trust_streak_days": 5},
     )
+    h1.price_history = _demo_bars(965.0, 1055.0)
 
     h2_pos = HoldingPosition("2317", "鴻海", 2000, 215.0, "AI 伺服器組裝")
     h2_q = MarketQuote(
@@ -397,6 +431,7 @@ def build_demo_bundle() -> AnalysisBundle:
         {},
         {"foreign_streak_days": -4, "trust_streak_days": -1},
     )
+    h2.price_history = _demo_bars(216.0, 194.5)
 
     c1_q = MarketQuote(
         "2454", "聯發科", "TWSE", "2026-11-30",
@@ -415,6 +450,7 @@ def build_demo_bundle() -> AnalysisBundle:
         is_watchlist=True,
         inst_streak={"foreign_streak_days": 4, "trust_streak_days": 3},
     )
+    c1.price_history = _demo_bars(1210.0, 1335.0)
 
     c2_q = MarketQuote(
         "2891", "中信金", "TWSE", "2026-11-30",
@@ -433,6 +469,7 @@ def build_demo_bundle() -> AnalysisBundle:
         is_watchlist=True,
         inst_streak={"foreign_streak_days": 5, "trust_streak_days": 2},
     )
+    c2.price_history = _demo_bars(35.8, 38.5)
 
     return AnalysisBundle(
         generated_at="2026-11-30 15:20 TST",

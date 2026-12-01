@@ -30,7 +30,7 @@ def resolve_llm_config() -> LlmConfig:
         return LlmConfig(
             provider="gemini",
             api_key=(os.environ.get("GEMINI_API_KEY") or "").strip(),
-            model=(os.environ.get("GEMINI_MODEL") or "gemini-3.8-flash").strip(),
+            model=(os.environ.get("GEMINI_MODEL") or "gemini-3.5-flash-lite").strip(),
         )
 
     def openai_cfg() -> LlmConfig:
@@ -117,9 +117,9 @@ class MultiLlmClient:
             raise ValueError("Missing GEMINI_API_KEY")
 
         fallback_models = [
-            "gemini-3.8-flash",
             "gemini-3.5-flash-lite",
             "gemini-4-hydrogen",
+            "gemini-3.8-flash",
             "gemini-3.6-flash",
             "gemini-2.5-flash-lite",
         ]

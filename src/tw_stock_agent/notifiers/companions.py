@@ -6,20 +6,76 @@ import os
 import smtplib
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from pathlib import Path
 from typing import Any
 
 from tw_stock_agent.notifiers.whatsapp import split_message
 from tw_stock_agent.utils.http import HttpClient
 
 
-def send_telegram(http: HttpClient, text: str, parse_mode: str = "HTML", max_chars: int = 3900) -> list[dict[str, Any]]:
+def send_telegram_photo(
+    http: HttpClient,
+    photo_path: Path | str,
+    caption: str = "",
+    parse_mode: str = "HTML",
+) -> dict[str, Any]:
+    token = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
+    chat_id = (os.environ.get("TELEGRAM_CHAT_ID") or "").strip()
+    path = Path(photo_path)
+    if not (token and chat_id and path.exists()):
+        return {}
+
+    url = f"https://api.telegram.org/bot{token}/sendPhoto"
+    data: dict[str, Any] = {"chat_id": chat_id}
+    if caption:
+        data["caption"] = caption[:1000]
+    if parse_mode and caption:
+        data["parse_mode"] = parse_mode
+
+    def _post(form_data: dict[str, Any]) -> dict[str, Any]:
+        with path.open("rb") as fh:
+            resp = http.session.post(
+                url,
+                data=form_data,
+                files={"photo": (path.name, fh, "image/png")},
+                timeout=30.0,
+            )
+        resp.raise_for_status()
+        return resp.json()
+
+    try:
+        return _post(data)
+    except Exception:
+        if "parse_mode" in data:
+            fallback_data = dict(data)
+            fallback_data.pop("parse_mode", None)
+            return _post(fallback_data)
+        raise
+
+
+def send_telegram(
+    http: HttpClient,
+    text: str,
+    parse_mode: str = "HTML",
+    max_chars: int = 3900,
+    photo_paths: list[Path] | None = None,
+    photo_captions: list[str] | None = None,
+) -> list[dict[str, Any]]:
     token = (os.environ.get("TELEGRAM_BOT_TOKEN") or "").strip()
     chat_id = (os.environ.get("TELEGRAM_CHAT_ID") or "").strip()
     if not (token and chat_id):
         return []
 
+    results: list[dict[str, Any]] = []
+    if photo_paths:
+        captions = photo_captions or []
+        for idx, img_path in enumerate(photo_paths):
+            cap = captions[idx] if idx < len(captions) else ""
+            res = send_telegram_photo(http, img_path, caption=cap, parse_mode=parse_mode or "HTML")
+            if res:
+                results.append(res)
+
     url = f"https://api.telegram.org/bot{token}/sendMessage"
-    results = []
     for chunk in split_message(text, max_chars=max_chars):
         payload: dict[str, Any] = {
             "chat_id": chat_id,

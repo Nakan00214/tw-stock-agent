@@ -91,6 +91,7 @@ class MacroSnapshot:
     market_regime: str = "中性觀望"
     suggested_exposure: str = "50%–65%"
     headlines: list[NewsItem] = field(default_factory=list)
+    taiex_history: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -124,6 +125,7 @@ class HoldingVerdict:
     position_value_twd: float | None = None
     currency: str = "TWD"
     total_return_with_div_pct: float | None = None
+    price_history: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -138,6 +140,7 @@ class CandidatePick:
     risks: list[str]
     watch_entry_zone: str
     invalidation_level: float | None
+    price_history: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass

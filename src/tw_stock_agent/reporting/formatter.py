@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import base64
 import html
+from pathlib import Path
 from typing import Any
 
 from tw_stock_agent.models import DailyBrief
@@ -93,19 +95,31 @@ def format_whatsapp_digest(brief: DailyBrief, public_report_url: str = "") -> st
     return "\n".join(lines).strip()
 
 
-def format_telegram_digest(brief: DailyBrief, public_report_url: str = "") -> str:
+def format_telegram_digest(
+    brief: DailyBrief,
+    public_report_url: str = "",
+    compact_with_charts: bool = False,
+) -> str:
     """Format a scannable Telegram message using safe HTML tags (<b>, <i>, <code>)."""
     mode_tag = "盤前開盤簡報" if brief.bundle.mode == "pre_market" else "盤後完整總結"
     lines: list[str] = [
         f"📊 <b>台股 AI {mode_tag}</b> (<code>{_esc(brief.market_date)}</code>)",
         f"<i>{_esc(brief.market_headline)}</i>",
         "",
-        "1️⃣ <b>【今日重點與操作水位】</b>",
-        _esc(brief.market_summary),
-        f"👉 <b>操作建議</b>：{_esc(brief.action_plan_today)}",
-        "",
-        "2️⃣ <b>【持股診斷：要不要賣？】</b>",
     ]
+
+    if compact_with_charts:
+        lines.append(f"👉 <b>策略</b>：{_esc(brief.action_plan_today)}")
+        lines.append("")
+    else:
+        lines.extend([
+            "1️⃣ <b>【今日重點與操作水位】</b>",
+            _esc(brief.market_summary),
+            f"👉 <b>操作建議</b>：{_esc(brief.action_plan_today)}",
+            "",
+        ])
+
+    lines.append("2️⃣ <b>【持股診斷：要不要賣？】</b>")
 
     if not brief.holdings_briefs:
         lines.append("• 目前未設定持股（可於 <code>config/portfolio.yaml</code> 新增）。")
@@ -127,17 +141,26 @@ def format_telegram_digest(brief: DailyBrief, public_report_url: str = "") -> st
                 f"{badge} <b>{_esc(h.get('code'))} {_esc(h.get('name'))}</b> → "
                 f"<b>{_esc(h.get('action'))}</b>{_esc(pnl_txt)}"
             )
-            for pt in (h.get("key_points") or [])[:3]:
-                lines.append(f"  • 重點：{_esc(pt)}")
-            if h.get("why_sell"):
-                lines.append(f"  • <b>賣出評估</b>：{_esc(h['why_sell'])}")
-            benefits = h.get("sell_benefits") or []
-            if benefits:
-                lines.append(f"  • <b>賣的好處</b>：{_esc(benefits[0])}")
-                for extra_b in benefits[1:2]:
-                    lines.append(f"    - {_esc(extra_b)}")
-            if h.get("hold_and_defense"):
-                lines.append(f"  • 防守／續抱：{_esc(h['hold_and_defense'])}")
+            if compact_with_charts:
+                if h.get("why_sell"):
+                    lines.append(f"  • 評估：{_esc(h['why_sell'])}")
+                benefits = h.get("sell_benefits") or []
+                if benefits:
+                    lines.append(f"  • <b>賣的好處</b>：{_esc(benefits[0])}")
+                if h.get("hold_and_defense"):
+                    lines.append(f"  • 防守：{_esc(h['hold_and_defense'])}")
+            else:
+                for pt in (h.get("key_points") or [])[:3]:
+                    lines.append(f"  • 重點：{_esc(pt)}")
+                if h.get("why_sell"):
+                    lines.append(f"  • <b>賣出評估</b>：{_esc(h['why_sell'])}")
+                benefits = h.get("sell_benefits") or []
+                if benefits:
+                    lines.append(f"  • <b>賣的好處</b>：{_esc(benefits[0])}")
+                    for extra_b in benefits[1:2]:
+                        lines.append(f"    - {_esc(extra_b)}")
+                if h.get("hold_and_defense"):
+                    lines.append(f"  • 防守／續抱：{_esc(h['hold_and_defense'])}")
             lines.append("")
 
     lines.append("3️⃣ <b>【精選觀察：可以買什麼？】</b>")
@@ -147,26 +170,37 @@ def format_telegram_digest(brief: DailyBrief, public_report_url: str = "") -> st
         for idx, p in enumerate(brief.buy_picks, start=1):
             score_txt = f"（{p['total_score']}分）" if p.get("total_score") is not None else ""
             lines.append(f"🎯 <b>{idx}. {_esc(p.get('code'))} {_esc(p.get('name'))}</b>{_esc(score_txt)}")
-            for wb in (p.get("why_buy") or [])[:3]:
-                lines.append(f"  • <b>為什麼買</b>：{_esc(wb)}")
-            for kp in (p.get("key_points") or [])[:2]:
-                lines.append(f"  • 亮點：{_esc(kp)}")
-            lines.append(f"  • 觀察區間：<code>{_esc(p.get('watch_entry_zone', 'N/A'))}</code>")
-            lines.append(f"  • 失效停損：<code>{_esc(p.get('invalidation_level', 'N/A'))}</code>")
-            for rk in (p.get("risks") or [])[:1]:
-                lines.append(f"  • ⚠️ 風險：{_esc(rk)}")
+            if compact_with_charts:
+                wb_joined = "；".join((p.get("why_buy") or [])[:2])
+                if wb_joined:
+                    lines.append(f"  • <b>為什麼買</b>：{_esc(wb_joined)}")
+                lines.append(
+                    f"  • 進場 <code>{_esc(p.get('watch_entry_zone', 'N/A'))}</code>｜"
+                    f"停損 <code>{_esc(p.get('invalidation_level', 'N/A'))}</code>"
+                )
+            else:
+                for wb in (p.get("why_buy") or [])[:3]:
+                    lines.append(f"  • <b>為什麼買</b>：{_esc(wb)}")
+                for kp in (p.get("key_points") or [])[:2]:
+                    lines.append(f"  • 亮點：{_esc(kp)}")
+                lines.append(f"  • 觀察區間：<code>{_esc(p.get('watch_entry_zone', 'N/A'))}</code>")
+                lines.append(f"  • 失效停損：<code>{_esc(p.get('invalidation_level', 'N/A'))}</code>")
+                for rk in (p.get("risks") or [])[:1]:
+                    lines.append(f"  • ⚠️ 風險：{_esc(rk)}")
             lines.append("")
 
-    lines.append("4️⃣ <b>【關鍵消息與風險提醒】</b>")
-    for item in brief.catalysts_and_risks[:4]:
-        lines.append(f"• {_esc(item)}")
+    max_cat = 2 if compact_with_charts else 4
+    if brief.catalysts_and_risks:
+        lines.append("4️⃣ <b>【重點消息與提醒】</b>")
+        for item in brief.catalysts_and_risks[:max_cat]:
+            lines.append(f"• {_esc(item)}")
 
     if public_report_url.strip():
         lines.append("")
         lines.append(f"🌐 完整圖表與詳細報告：{_esc(public_report_url.strip())}")
 
     lines.append("")
-    lines.append("🕒 <i>台股委託：整股 08:30–13:30｜盤中零股 09:00–13:30｜盤後定價/零股 14:30 撮合</i>")
+    lines.append("🕒 <i>委託：整股 08:30–13:30｜盤中零股 09:00–13:30｜盤後定價/零股 14:30 撮合</i>")
     lines.append(f"⚠️ <i>{_esc(brief.disclaimer)}</i>")
     return "\n".join(lines).strip()
 
@@ -255,9 +289,25 @@ def _esc(val: Any) -> str:
     return html.escape(str(val if val is not None else ""))
 
 
-def format_html_dashboard(brief: DailyBrief) -> str:
+def format_html_dashboard(brief: DailyBrief, chart_paths: list[Path] | None = None) -> str:
     """Render a clean, self-contained HTML dashboard suitable for GitHub Pages or browser viewing."""
     m = brief.bundle.macro
+    chart_imgs: list[str] = []
+    for idx, p in enumerate(chart_paths or [], start=1):
+        try:
+            b64 = base64.b64encode(Path(p).read_bytes()).decode("ascii")
+            title = "圖 1：大盤戰情與持股防守刻度" if idx == 1 else "圖 2：持股 K 線均線與買進評分圖"
+            chart_imgs.append(
+                f"<div class='chart-card'><div class='chart-cap'>{_esc(title)}</div>"
+                f"<img src='data:image/png;base64,{b64}' alt='{_esc(title)}' /></div>"
+            )
+        except Exception:
+            continue
+    charts_section = (
+        f"<h3 class='sec'>📈 視覺化戰情與 K 線圖表</h3><div class='chart-grid'>{''.join(chart_imgs)}</div>"
+        if chart_imgs
+        else ""
+    )
 
     holdings_cards = []
     for h in brief.holdings_briefs:
@@ -381,6 +431,10 @@ def format_html_dashboard(brief: DailyBrief) -> str:
     .trade-grid span {{ display: block; color: var(--muted); font-size: 0.75rem; }}
     .risk-list {{ color: #fca5a5; }}
     .benefit-list {{ color: #bbf7d0; }}
+    .chart-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-bottom: 12px; }}
+    .chart-card {{ background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }}
+    .chart-card img {{ width: 100%; height: auto; border-radius: 8px; display: block; }}
+    .chart-cap {{ font-size: 0.85rem; color: var(--accent); font-weight: 700; margin-bottom: 8px; }}
     footer {{ margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.82rem; }}
   </style>
 </head>
@@ -404,6 +458,8 @@ def format_html_dashboard(brief: DailyBrief) -> str:
       <div class="kpi"><span>三大法人合計買賣超</span><strong>{_esc(fmt_signed(m.total_inst_market_net_bil, 1, ' 億'))}</strong></div>
       <div class="kpi"><span>美元 / 台幣匯率</span><strong>{_esc(fmt_num(m.usd_twd, 2))}</strong></div>
     </div>
+
+    {charts_section}
 
     <h3 class="sec">💼 持股診斷：要不要賣？為什麼賣？賣的好處？</h3>
     <div class="cards">
