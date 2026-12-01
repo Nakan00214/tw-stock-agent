@@ -29,7 +29,7 @@ def resolve_llm_config() -> LlmConfig:
         return LlmConfig(
             provider="gemini",
             api_key=(os.environ.get("GEMINI_API_KEY") or "").strip(),
-            model=(os.environ.get("GEMINI_MODEL") or "gemini-2.5-flash").strip(),
+            model=(os.environ.get("GEMINI_MODEL") or "gemini-3.8-flash").strip(),
         )
 
     def openai_cfg() -> LlmConfig:
@@ -118,13 +118,13 @@ class MultiLlmClient:
             f"https://generativelanguage.googleapis.com/v1beta/models/"
             f"{self.cfg.model}:generateContent"
         )
+        gen_cfg: dict[str, Any] = {"responseMimeType": "application/json"}
+        if not self.cfg.model.startswith(("gemini-3", "gemini-4")):
+            gen_cfg["temperature"] = 0.2
         payload = {
             "system_instruction": {"parts": [{"text": system_prompt}]},
             "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
-            "generationConfig": {
-                "temperature": 0.2,
-                "responseMimeType": "application/json",
-            },
+            "generationConfig": gen_cfg,
         }
         res = self.http.post_json(
             url,

@@ -89,7 +89,7 @@ Telegram 官方 Bot API 不需要企業帳號審核，也沒有 24 小時視窗�
 ## 多模型 AI 設定（`.env` 或 GitHub Secrets）
 
 設定 `LLM_PROVIDER`（預設 `auto`，會依序偵測有填 Key 的模型）：
-* **Google Gemini**：設 `GEMINI_API_KEY`（預設模型 `gemini-2.5-flash`）
+* **Google Gemini**：設 `GEMINI_API_KEY`（預設模型 `gemini-3.8-flash`）
 * **OpenAI / 相容介面（OpenRouter / Groq / DeepSeek）**：設 `OPENAI_API_KEY`（可選 `OPENAI_BASE_URL` 與 `OPENAI_MODEL`）
 * **Anthropic Claude**：設 `ANTHROPIC_API_KEY`
 * **本機 Ollama**：設 `LLM_PROVIDER=ollama` 與 `OLLAMA_MODEL=qwen2.5:14b`
