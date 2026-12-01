@@ -76,7 +76,7 @@ def evaluate_holding(
     if close is not None:
         shares_str = _fmt_shares(position.shares)
         val_str = (
-            f"US${pos_val_native:,.2f}（約 NT${pos_val_twd:,.0f}）"
+            f"US${pos_val_native:,.2f} / 約 NT${pos_val_twd:,.0f}"
             if currency == "USD" and pos_val_native is not None and pos_val_twd is not None
             else (f"NT${pos_val_twd:,.0f}" if pos_val_twd is not None else "N/A")
         )
@@ -275,7 +275,7 @@ def _build_sell_benefits(
     if action in ("建議賣出", "分批減碼"):
         return [
             "嚴守紀律控制回撤／風險，避免小幅回檔演變為大幅套牢",
-            f"釋放 {cash_str} 與等待的時間成本，將資金轉配置給趨勢與動能更強的標的",
+            f"釋放{cash_str}與等待的時間成本，將資金轉配置給趨勢與動能更強的標的",
             "在高乖離或破線階段適度降低部位，可顯著降低整體資產波動",
         ]
 
