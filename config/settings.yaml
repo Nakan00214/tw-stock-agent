@@ -1,0 +1,59 @@
+# 台股 AI 研究與每日簡報系統設定
+report:
+  timezone: "Asia/Taipei"
+  # 輸出精簡與結構控制：避免把一整團資料直接丟給使用者
+  max_buy_candidates: 3
+  max_news_per_stock: 3
+  max_market_news: 5
+  # 產出檔案路徑
+  output_dir: "reports"
+  # 是否在沒有 LLM API Key 時仍產出量化規則整理報告
+  allow_rule_based_fallback: true
+
+data_sources:
+  request_timeout_sec: 15
+  # 選股掃描池模式:
+  # - "curated_plus_institutional": 自選股 + 權值/熱門股池 + 當日外資/投信買超前段班 (推薦，速度快且不漏掉強勢股)
+  # - "watchlist_only": 只掃描 portfolio.yaml 中的 holdings + watchlist
+  universe_mode: "curated_plus_institutional"
+  # 除了預設權值與自選外，額外從三大法人買超前 N 名納入候選計算技術指標
+  top_institutional_scan_limit: 12
+  # 單日成交值最低門檻 (新台幣元)，過濾流動性過低的冷門股 (預設 1 億元)
+  min_daily_turnover_twd: 100000000
+  # 排除注意/異常極端投機過濾 (最低收盤價)
+  min_price_twd: 15.0
+
+strategy:
+  # 持股賣出 / 減碼檢查門檻
+  holdings_rules:
+    # 硬停損參考線 (報酬率 <= -8%)
+    stop_loss_pct: -8.0
+    # 高檔過熱獲利了解參考 (報酬率 >= +20% 且 RSI >= 74 或 20日正乖離 >= 14%)
+    take_profit_pnl_pct: 20.0
+    overbought_rsi: 74.0
+    extreme_ma20_bias_pct: 14.0
+    # 投信或外資連續賣超天數警戒 (由近幾日或當日大賣判斷)
+    heavy_inst_sell_lots: -1500
+    # 是否把「破 20 日線且量增」視為明確減碼/賣出訊號
+    ma20_breakdown_alert: true
+
+  # 候選買進評分權重 (總分 100)
+  scoring_weights:
+    trend_momentum: 30
+    institutional_chips: 30
+    fundamentals_valuation: 25
+    catalysts_risk: 15
+
+notifications:
+  # 依序嘗試或同時發送所有已設定憑證的通道
+  enabled_channels:
+    - "whatsapp_cloud"
+    - "whatsapp_callmebot"
+    - "whatsapp_twilio"
+    - "telegram"
+    - "discord"
+    - "email"
+  # WhatsApp 若用 CallMeBot 建議分則長度上限 (避免訊息過長被截斷)
+  whatsapp_max_chars_per_message: 1800
+  # WhatsApp Cloud API 每則最大長度上限
+  whatsapp_cloud_max_chars: 3600
