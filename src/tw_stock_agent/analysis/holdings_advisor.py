@@ -11,7 +11,18 @@ from tw_stock_agent.models import (
     NewsItem,
     TechnicalSnapshot,
 )
-from tw_stock_agent.utils.parsing import estimate_tw_sell_net_pnl_pct, fmt_num, fmt_signed
+from tw_stock_agent.utils.parsing import (
+    estimate_tw_sell_net_pnl_pct,
+    fmt_num,
+    fmt_signed,
+    is_us_symbol,
+)
+
+
+def _fmt_shares(shares: float) -> str:
+    if abs(shares - round(shares)) < 1e-6:
+        return f"{int(round(shares)):,} 股"
+    return f"{shares:,.5f}".rstrip("0").rstrip(".") + " 股"
 
 
 def evaluate_holding(
@@ -21,6 +32,7 @@ def evaluate_holding(
     news: list[NewsItem],
     rules: dict[str, Any],
     inst_streak: dict[str, Any] | None = None,
+    usd_twd: float | None = None,
 ) -> HoldingVerdict:
     stop_loss_pct = float(rules.get("stop_loss_pct", -8.0))
     take_profit_pnl_pct = float(rules.get("take_profit_pnl_pct", 20.0))
@@ -29,15 +41,30 @@ def evaluate_holding(
     heavy_sell_lots = float(rules.get("heavy_inst_sell_lots", -1500))
     ma20_breakdown_alert = bool(rules.get("ma20_breakdown_alert", True))
 
-    close = quote.close if quote and quote.close is not None else (tech.close if tech else None)
-    net_pnl_pct = (
-        estimate_tw_sell_net_pnl_pct(position.avg_cost, close)
-        if close is not None and position.avg_cost > 0
-        else None
+    currency = (
+        quote.currency
+        if quote
+        else ("USD" if position.market == "US" or is_us_symbol(position.code) else "TWD")
     )
-    pnl_twd = (
-        round((close - position.avg_cost) * position.shares, 0)
-        if close is not None and position.avg_cost > 0 and position.shares > 0
+    prefix = "US$" if currency == "USD" else "NT$"
+    close = quote.close if quote and quote.close is not None else (tech.close if tech else None)
+
+    has_cost = position.avg_cost is not None and position.avg_cost > 0
+    if close is not None and has_cost and position.avg_cost is not None:
+        if currency == "USD":
+            net_pnl_pct = ((close - position.avg_cost) / position.avg_cost) * 100.0
+        else:
+            net_pnl_pct = estimate_tw_sell_net_pnl_pct(position.avg_cost, close)
+        raw_pnl = (close - position.avg_cost) * position.shares
+        pnl_twd = round(raw_pnl * (usd_twd or 32.5) if currency == "USD" else raw_pnl, 0)
+    else:
+        net_pnl_pct = None
+        pnl_twd = None
+
+    pos_val_native = (close * position.shares) if (close is not None and position.shares > 0) else None
+    pos_val_twd = (
+        round(pos_val_native * (usd_twd or 32.5) if currency == "USD" else pos_val_native, 0)
+        if pos_val_native is not None
         else None
     )
 
@@ -47,14 +74,26 @@ def evaluate_holding(
     key_points: list[str] = []
 
     if close is not None:
-        key_points.append(
-            f"現價 {fmt_num(close)}（日漲跌 {fmt_signed(quote.change_pct if quote else None, 2, '%')}），"
-            f"成本 {fmt_num(position.avg_cost)}，估計稅後損益 {fmt_signed(net_pnl_pct, 2, '%')}"
+        shares_str = _fmt_shares(position.shares)
+        val_str = (
+            f"US${pos_val_native:,.2f}（約 NT${pos_val_twd:,.0f}）"
+            if currency == "USD" and pos_val_native is not None and pos_val_twd is not None
+            else (f"NT${pos_val_twd:,.0f}" if pos_val_twd is not None else "N/A")
         )
+        if has_cost and position.avg_cost is not None:
+            key_points.append(
+                f"現價 {prefix}{fmt_num(close)}（日漲跌 {fmt_signed(quote.change_pct if quote else None, 2, '%')}），"
+                f"持有 {shares_str}（市值 {val_str}），成本 {prefix}{fmt_num(position.avg_cost)}，估計損益 {fmt_signed(net_pnl_pct, 2, '%')}"
+            )
+        else:
+            key_points.append(
+                f"現價 {prefix}{fmt_num(close)}（日漲跌 {fmt_signed(quote.change_pct if quote else None, 2, '%')}），"
+                f"持有 {shares_str}（市值約 {val_str}，未填成本故以線型與籌碼診斷）"
+            )
 
     # 1. Hard stop loss or custom stop loss
     if close is not None and position.custom_stop_loss and close <= position.custom_stop_loss:
-        sell_reasons.append(f"現價 {fmt_num(close)} 已跌破自訂防守價 {fmt_num(position.custom_stop_loss)}")
+        sell_reasons.append(f"現價 {prefix}{fmt_num(close)} 已跌破自訂防守價 {prefix}{fmt_num(position.custom_stop_loss)}")
     elif net_pnl_pct is not None and net_pnl_pct <= stop_loss_pct:
         sell_reasons.append(f"估算淨損益 {fmt_signed(net_pnl_pct, 2, '%')} 已觸及停損參考線 ({stop_loss_pct:.1f}%)")
 
@@ -81,7 +120,7 @@ def evaluate_holding(
         if tech.sma60 and close >= tech.sma60:
             hold_reasons.append(f"季線 {fmt_num(tech.sma60)} 維持多頭支撐")
 
-        # Overheated / take-profit signals
+        # Overheated / take-profit signals (works even without avg_cost if strongly overheated!)
         is_overheated = (
             (tech.rsi14 is not None and tech.rsi14 >= overbought_rsi)
             or (tech.ma20_bias_pct is not None and tech.ma20_bias_pct >= extreme_bias)
@@ -95,11 +134,11 @@ def evaluate_holding(
 
     # 3. Target price check
     if close is not None and position.target_price and close >= position.target_price:
-        trim_reasons.append(f"已達預設目標價 {fmt_num(position.target_price)}，可評估分批實現獲利")
+        trim_reasons.append(f"已達預設目標價 {prefix}{fmt_num(position.target_price)}，可評估分批實現獲利")
 
-    # 4. Institutional & margin flow
+    # 4. Institutional & margin flow (TWSE/TPEx)
     streak = inst_streak or {}
-    if quote is not None:
+    if quote is not None and currency == "TWD":
         inst_parts = []
         if quote.foreign_net_lots is not None:
             inst_parts.append(f"外資 {fmt_signed(quote.foreign_net_lots, 0)}張")
@@ -123,7 +162,7 @@ def evaluate_holding(
         elif (quote.total_inst_net_lots or 0) > 200:
             hold_reasons.append(f"三大法人當日買超 {fmt_num(quote.total_inst_net_lots, 0)} 張，籌碼仍具支撐")
 
-        # Fundamentals
+        # Fundamentals (stocks only; ETFs legitimately omit these)
         if quote.revenue_yoy_pct is not None:
             key_points.append(
                 f"基本面：{quote.revenue_month or '最新'}月營收 YoY {fmt_signed(quote.revenue_yoy_pct, 1, '%')}、"
@@ -133,6 +172,9 @@ def evaluate_holding(
                 trim_reasons.append(f"最新月營收年減 {fmt_num(abs(quote.revenue_yoy_pct), 1)}%，基本面動能明顯轉弱")
             elif quote.revenue_yoy_pct >= 15.0:
                 hold_reasons.append(f"最新月營收年增 {fmt_signed(quote.revenue_yoy_pct, 1, '%')}，基本面動能維持成長")
+
+    if news:
+        key_points.append(f"近期消息：[{news[0].source}] {news[0].title[:45]}")
 
     # 5. Determine action, urgency, defense price, and concrete benefits of selling
     if sell_reasons:
@@ -153,17 +195,21 @@ def evaluate_holding(
     sell_benefits = _build_sell_benefits(
         action=action,
         net_pnl_pct=net_pnl_pct,
-        pnl_twd=pnl_twd,
-        close=close,
-        shares=position.shares,
+        pos_val_twd=pos_val_twd,
         defense_price=defense_price,
+        prefix=prefix,
         has_overheat=any("過熱" in r or "目標價" in r for r in trim_reasons),
     )
 
     if not combined_sell:
-        combined_sell = [
-            f"目前尚無立即破線訊號；但若後續收盤跌破防守價 {fmt_num(defense_price)} 或法人轉為連續大賣，則構成賣出條件。"
-        ]
+        if currency == "USD":
+            combined_sell = [
+                f"目前多頭結構尚穩；但若後續收盤跌破防守價 {prefix}{fmt_num(defense_price)} 或那斯達克／美股科技轉弱，則構成減碼或賣出條件。"
+            ]
+        else:
+            combined_sell = [
+                f"目前尚無立即破線訊號；但若後續收盤跌破防守價 {prefix}{fmt_num(defense_price)} 或法人轉為連續大賣，則構成賣出條件。"
+            ]
 
     return HoldingVerdict(
         position=position,
@@ -179,6 +225,8 @@ def evaluate_holding(
         sell_benefits=sell_benefits,
         hold_reasons=hold_reasons or ["暫無顯著多頭優勢，需密切盯緊防守線。"],
         key_points=key_points,
+        position_value_twd=pos_val_twd,
+        currency=currency,
     )
 
 
@@ -194,11 +242,10 @@ def _compute_defense_price(
         candidates.append(tech.sma20 * 0.985)
     if tech and tech.atr14 and close:
         candidates.append(close - 2.0 * tech.atr14)
-    if position.avg_cost > 0:
+    if position.avg_cost and position.avg_cost > 0:
         candidates.append(position.avg_cost * 0.92)
     if not candidates:
         return None
-    # Pick highest defensive floor below current price if possible
     if close:
         below = [c for c in candidates if c < close]
         if below:
@@ -209,18 +256,16 @@ def _compute_defense_price(
 def _build_sell_benefits(
     action: str,
     net_pnl_pct: float | None,
-    pnl_twd: float | None,
-    close: float | None,
-    shares: int,
+    pos_val_twd: float | None,
     defense_price: float | None,
+    prefix: str,
     has_overheat: bool,
 ) -> list[str]:
-    est_cash = round(close * shares, 0) if (close and shares > 0) else None
-    cash_str = f"約 NT${est_cash:,.0f}" if est_cash else "該筆部位資金"
+    cash_str = f"約 NT${pos_val_twd:,.0f}" if pos_val_twd else "該筆部位資金"
 
     if net_pnl_pct is not None and net_pnl_pct > 5.0:
         benefits = [
-            f"鎖定既得獲利（目前估算稅後報酬 {fmt_signed(net_pnl_pct, 1, '%')}），把帳面盈餘轉為真實現金，避免回檔吐回利潤",
+            f"鎖定既得獲利（目前估算報酬 {fmt_signed(net_pnl_pct, 1, '%')}），把帳面盈餘轉為真實現金，避免回檔吐回利潤",
             f"若減碼 1/3～1/2 或全數出場，可回收部分資金（全數{cash_str}），提高現金水位並保留逢低回補或換買強勢股的主動權",
         ]
         if has_overheat:
@@ -229,12 +274,12 @@ def _build_sell_benefits(
 
     if action in ("建議賣出", "分批減碼"):
         return [
-            "嚴守紀律截斷虧損／風險，避免小幅回檔演變為深套的長期套牢",
-            f"釋放 {cash_str} 與等待回本的時間成本，將資金轉配置給籌碼與趨勢明顯更強的標的",
-            "避開跌破關鍵均線後常見的融資停損與法人持續調節連鎖賣壓",
+            "嚴守紀律控制回撤／風險，避免小幅回檔演變為大幅套牢",
+            f"釋放 {cash_str} 與等待的時間成本，將資金轉配置給趨勢與動能更強的標的",
+            "在高乖離或破線階段適度降低部位，可顯著降低整體資產波動",
         ]
 
     return [
-        f"預先設定好若跌破 {fmt_num(defense_price)} 的停利／停損出場計畫，屆時賣出能保住核心資金並避免情緒化猶豫",
-        "保有將弱轉強換股操作的彈性，避免資金長期卡在盤整無效率標的上",
+        f"預先設定好若跌破 {prefix}{fmt_num(defense_price)} 的移動停利／停損出場計畫，屆時賣出能守住現有市值（{cash_str}）並避免情緒化猶豫",
+        "保有在動能轉弱時彈性換股或拉高現金水位的空間，不被單一標的套住流動性",
     ]

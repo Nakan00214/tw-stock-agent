@@ -102,6 +102,14 @@ def is_common_stock_code(code: str) -> bool:
     return False
 
 
+def is_tw_etf(code: str) -> bool:
+    return bool(re.fullmatch(r"00\d{2,4}[A-Z]?", code.strip().upper()))
+
+
+def is_us_symbol(code: str) -> bool:
+    return bool(re.fullmatch(r"[A-Za-z]{1,6}(?:[.-][A-Za-z]{1,2})?", code.strip()))
+
+
 def estimate_tw_sell_net_pnl_pct(
     avg_cost: float,
     current_price: float,

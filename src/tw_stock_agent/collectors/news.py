@@ -75,13 +75,15 @@ class NewsCollector:
         name: str,
         mops_disclosures: dict[str, list[NewsItem]],
         limit: int = 3,
+        market: str = "TWSE",
     ) -> list[NewsItem]:
         results: list[NewsItem] = []
-        for m in mops_disclosures.get(code, [])[:2]:
-            results.append(m)
+        if market != "US":
+            for m in mops_disclosures.get(code, [])[:2]:
+                results.append(m)
         remaining = max(0, limit - len(results))
         if remaining > 0:
-            query = f"{code} {name} 台股"
+            query = f"{code} 美股 ETF" if market == "US" else f"{code} {name}"
             news = self.fetch_google_news(query, limit=remaining)
             results.extend(news)
         return results[:limit]

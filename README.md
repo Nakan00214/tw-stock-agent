@@ -56,16 +56,18 @@ tw-stock-agent run --dry-run
 
 ```yaml
 holdings:
-  - code: "2330"
-    name: "台積電"
-    shares: 1000
-    avg_cost: 980.0
-    thesis: "AI 先進製程"
-    target_price: 1200.0
-    custom_stop_loss: 910.0
+  - code: "00981A"
+    name: "主動統一台股增長"
+    shares: 535
+    market: "TWSE"
+  - code: "QQQ"
+    name: "Invesco QQQ Trust"
+    shares: 1.94466
+    market: "US"
+    # avg_cost、target_price、custom_stop_loss 皆為選填；未填成本時會自動改以線型與籌碼進行診斷
 ```
 
-> 若目前空手，把 `holdings:` 改為 `holdings: []` 即可，系統會略過持股診斷並聚焦在「今日盤勢與可觀察買進標的」。
+> 支援台股個股／主動與被動 ETF（含零股）及美股／美股 ETF（含小數股如 `1.94466`）；若目前空手，把 `holdings:` 改為 `holdings: []` 即可。
 
 ---
 

@@ -23,7 +23,7 @@ from tw_stock_agent.models import (
     TechnicalSnapshot,
 )
 from tw_stock_agent.utils.http import HttpClient
-from tw_stock_agent.utils.parsing import is_common_stock_code, now_taipei
+from tw_stock_agent.utils.parsing import is_common_stock_code, is_us_symbol, now_taipei
 
 
 def _merge_quote_fields(
@@ -168,6 +168,18 @@ def run_data_pipeline(
     min_price = float(ds_cfg.get("min_price_twd", 15.0))
     top_inst_limit = int(ds_cfg.get("top_institutional_scan_limit", 12))
 
+    # Pre-fetch US holdings (e.g. QQQ) directly via Yahoo Finance
+    tech_map: dict[str, TechnicalSnapshot | None] = {}
+    us_holding_codes: set[str] = set()
+    for pos in cfg.holdings:
+        if pos.market == "US" or (pos.code not in quotes and is_us_symbol(pos.code)):
+            us_holding_codes.add(pos.code)
+            us_q, us_bars = macro_col.fetch_us_quote_and_history(pos.code, fallback_name=pos.name)
+            if us_q:
+                quotes[pos.code] = us_q
+            if us_bars:
+                tech_map[pos.code] = compute_technicals(us_bars)
+
     holding_codes = [h.code for h in cfg.holdings]
     watchlist_set = set(cfg.watchlist)
     candidate_pool: list[str] = []
@@ -179,7 +191,8 @@ def run_data_pipeline(
             candidate_pool.append(c)
 
     for c in holding_codes:
-        add_code(c)
+        if c not in us_holding_codes:
+            add_code(c)
     for c in cfg.watchlist:
         add_code(c)
     if universe_mode != "watchlist_only":
@@ -198,16 +211,14 @@ def run_data_pipeline(
         for q in inst_ranked[:top_inst_limit]:
             add_code(q.code)
 
-    # 5. Fetch 6-month OHLCV history concurrently for technicals
-    tech_map: dict[str, TechnicalSnapshot | None] = {}
-
+    # 5. Fetch 6-month OHLCV history concurrently for TW stocks/ETFs
     def _fetch_tech(code: str) -> tuple[str, TechnicalSnapshot | None]:
         mkt = quotes[code].market if code in quotes else "TWSE"
         bars = macro_col.fetch_stock_history(code, market=mkt)
         return code, compute_technicals(bars)
 
     with ThreadPoolExecutor(max_workers=4) as pool:
-        futures = [pool.submit(_fetch_tech, code) for code in candidate_pool]
+        futures = [pool.submit(_fetch_tech, code) for code in candidate_pool if code not in tech_map]
         for fut in as_completed(futures):
             try:
                 code, snap = fut.result()
@@ -223,10 +234,17 @@ def run_data_pipeline(
     holding_verdicts: list[HoldingVerdict] = []
     for pos in cfg.holdings:
         q = quotes.get(pos.code)
+        if q and pos.name == pos.code and q.name:
+            pos.name = q.name
         tech = tech_map.get(pos.code)
-        streak = macro_col.fetch_institutional_streak(pos.code)
+        is_us = pos.code in us_holding_codes or (q is not None and q.market == "US")
+        streak = {} if is_us else macro_col.fetch_institutional_streak(pos.code)
         stock_news = news_col.fetch_stock_catalysts(
-            pos.code, q.name if q else pos.name, mops_news, limit=max_stock_news
+            pos.code,
+            q.name if q else pos.name,
+            mops_news,
+            limit=max_stock_news,
+            market="US" if is_us else (q.market if q else "TWSE"),
         )
         verdict = evaluate_holding(
             position=pos,
@@ -235,6 +253,7 @@ def run_data_pipeline(
             news=stock_news,
             rules=holding_rules,
             inst_streak=streak,
+            usd_twd=macro.usd_twd,
         )
         holding_verdicts.append(verdict)
 

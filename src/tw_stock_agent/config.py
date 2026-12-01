@@ -66,23 +66,26 @@ def load_config(
     profile = portfolio.get("profile", {})
     holdings: list[HoldingPosition] = []
     for item in portfolio.get("holdings", []) or []:
-        code = str(item.get("code", "")).strip()
+        code = str(item.get("code", "")).strip().upper()
         if not code:
             continue
+        raw_cost = item.get("avg_cost")
+        avg_cost = float(raw_cost) if raw_cost not in (None, "", 0, 0.0) else None
         holdings.append(
             HoldingPosition(
                 code=code,
                 name=str(item.get("name", code)).strip(),
-                shares=int(item.get("shares", 0)),
-                avg_cost=float(item.get("avg_cost", 0.0)),
+                shares=float(item.get("shares", 0)),
+                avg_cost=avg_cost,
                 thesis=str(item.get("thesis", "")).strip(),
                 target_price=float(item["target_price"]) if item.get("target_price") else None,
                 custom_stop_loss=float(item["custom_stop_loss"]) if item.get("custom_stop_loss") else None,
+                market=str(item.get("market", "AUTO")).strip().upper() or "AUTO",
             )
         )
 
-    watchlist = [str(x).strip() for x in (portfolio.get("watchlist") or []) if str(x).strip()]
-    scan_universe = [str(x).strip() for x in (portfolio.get("scan_universe") or []) if str(x).strip()]
+    watchlist = [str(x).strip().upper() for x in (portfolio.get("watchlist") or []) if str(x).strip()]
+    scan_universe = [str(x).strip().upper() for x in (portfolio.get("scan_universe") or []) if str(x).strip()]
 
     return AppConfig(
         root_dir=base,

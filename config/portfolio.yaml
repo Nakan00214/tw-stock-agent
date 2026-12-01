@@ -7,33 +7,39 @@ profile:
   trading_style: "swing"       # swing (波段 1-8 週) | position (中長線基本面) | short_term (短線動能)
   max_single_position_pct: 25  # 單一持股建議上限 (%)，超過會提醒分散風險好處
 
-# 目前持股（以下為範例持股，請改成你實際持有的股票與成本；若目前空手可設 holdings: []）
+# 目前持股（已填入你指定的實際持股；若日後想加上買進成本 avg_cost 可直接補上）
 holdings:
-  - code: "2330"
-    name: "台積電"
-    shares: 1000               # 持有股數（1000 股 = 1 張）
-    avg_cost: 2150.0           # 範例平均買進成本價（請依實際成本修改）
-    thesis: "AI 先進製程與 CoWoS 長線需求"
-    target_price: 2600.0       # 選填：心理目標價
-    custom_stop_loss: 2020.0   # 選填：自訂防守價
+  - code: "00981A"
+    name: "主動統一台股增長"
+    shares: 535
+    market: "TWSE"
+    thesis: "主動式台股成長選股 ETF"
 
-  - code: "2317"
-    name: "鴻海"
-    shares: 2000
-    avg_cost: 222.0
-    thesis: "AI 伺服器組裝放量"
+  - code: "00991A"
+    name: "主動復華未來50"
+    shares: 603
+    market: "TWSE"
+    thesis: "主動式台股前瞻市值動能 ETF"
+
+  - code: "QQQ"
+    name: "Invesco QQQ Trust (美股那斯達克100)"
+    shares: 1.94466
+    market: "US"
+    thesis: "美國大型科技與那斯達克 100 指數核心配置"
 
 # 關注／候選觀察名單（除了系統自動掃描全市場法人強勢股，也會優先追蹤這份名單）
 watchlist:
+  - "2330"   # 台積電
   - "2454"   # 聯發科
+  - "2317"   # 鴻海
   - "2308"   # 台達電
   - "2382"   # 廣達
   - "3231"   # 緯創
   - "2881"   # 富邦金
   - "2891"   # 中信金
   - "0050"   # 元大台灣50
-  - "6488"   # 環球晶 (上櫃測試)
-  - "3293"   # 鈊象 (上櫃測試)
+  - "6488"   # 環球晶 (上櫃)
+  - "3293"   # 鈊象 (上櫃)
 
 # 核心掃描候選池（當日篩選「可以買什麼」的基礎名單，可自由增減）
 scan_universe:

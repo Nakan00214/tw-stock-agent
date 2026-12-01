@@ -200,6 +200,8 @@ def _synthesize_rule_based(bundle: AnalysisBundle, provider_label: str) -> Daily
                 "action": h.action,
                 "urgency": h.urgency,
                 "unrealized_pnl_pct": h.unrealized_pnl_pct,
+                "position_value_twd": h.position_value_twd,
+                "currency": h.currency,
                 "key_points": h.key_points[:4],
                 "why_sell": why_sell,
                 "sell_benefits": h.sell_benefits[:3],

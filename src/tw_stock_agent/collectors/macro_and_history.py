@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from tw_stock_agent.collectors.twse import TwseCollector
-from tw_stock_agent.models import MacroSnapshot
+from tw_stock_agent.models import MacroSnapshot, MarketQuote
 from tw_stock_agent.utils.http import HttpClient
 from tw_stock_agent.utils.parsing import now_taipei
 
@@ -22,6 +22,12 @@ class MacroAndHistoryCollector:
         self.twse_fallback = TwseCollector(http)
 
     def fetch_yahoo_ohlcv(self, symbol: str, range_str: str = "6mo") -> list[dict[str, Any]]:
+        _, bars = self._fetch_yahoo_chart_raw(symbol, range_str=range_str)
+        return bars
+
+    def _fetch_yahoo_chart_raw(
+        self, symbol: str, range_str: str = "6mo"
+    ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         try:
             payload = self.http.get_json(
                 YAHOO_CHART_URL.format(symbol=symbol),
@@ -29,8 +35,9 @@ class MacroAndHistoryCollector:
             )
             result = ((payload or {}).get("chart") or {}).get("result") or []
             if not result:
-                return []
+                return {}, []
             node = result[0]
+            meta = node.get("meta") or {}
             timestamps = node.get("timestamp") or []
             quote = ((node.get("indicators") or {}).get("quote") or [{}])[0]
             opens = quote.get("open") or []
@@ -64,11 +71,40 @@ class MacroAndHistoryCollector:
                     }
                 )
             bars.sort(key=lambda x: x["date"])
-            return bars
+            return meta, bars
         except Exception:
-            return []
+            return {}, []
+
+    def fetch_us_quote_and_history(
+        self, symbol: str, fallback_name: str = ""
+    ) -> tuple[MarketQuote | None, list[dict[str, Any]]]:
+        meta, bars = self._fetch_yahoo_chart_raw(symbol, range_str="6mo")
+        if not bars:
+            return None, []
+        latest = bars[-1]
+        prev_close = bars[-2]["close"] if len(bars) >= 2 else meta.get("chartPreviousClose")
+        close = float(latest["close"])
+        change = (close - float(prev_close)) if prev_close else None
+        change_pct = ((change / float(prev_close)) * 100.0) if (change is not None and prev_close) else None
+        quote = MarketQuote(
+            code=symbol.upper(),
+            name=str(meta.get("shortName") or fallback_name or symbol).strip(),
+            market="US",
+            date=str(latest["date"]),
+            currency=str(meta.get("currency") or "USD").upper(),
+            open=round(float(latest["open"]), 2),
+            high=round(float(latest["high"]), 2),
+            low=round(float(latest["low"]), 2),
+            close=round(close, 2),
+            change=round(change, 2) if change is not None else None,
+            change_pct=round(change_pct, 2) if change_pct is not None else None,
+            volume_shares=int(latest.get("volume") or 0),
+        )
+        return quote, bars
 
     def fetch_stock_history(self, code: str, market: str = "TWSE") -> list[dict[str, Any]]:
+        if market == "US":
+            return self.fetch_yahoo_ohlcv(code, range_str="6mo")
         suffixes = [".TW", ".TWO"] if market == "TWSE" else [".TWO", ".TW"]
         for suffix in suffixes:
             bars = self.fetch_yahoo_ohlcv(f"{code}{suffix}", range_str="6mo")

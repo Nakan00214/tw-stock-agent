@@ -10,7 +10,7 @@ from typing import Any
 class MarketQuote:
     code: str
     name: str
-    market: str  # "TWSE" | "TPEX"
+    market: str  # "TWSE" | "TPEX" | "US"
     date: str  # ISO YYYY-MM-DD
     open: float | None = None
     high: float | None = None
@@ -33,6 +33,7 @@ class MarketQuote:
     margin_balance_lots: int | None = None
     margin_net_change_lots: int | None = None
     short_balance_lots: int | None = None
+    currency: str = "TWD"
 
 
 @dataclass
@@ -96,11 +97,12 @@ class MacroSnapshot:
 class HoldingPosition:
     code: str
     name: str
-    shares: int
-    avg_cost: float
+    shares: float
+    avg_cost: float | None = None
     thesis: str = ""
     target_price: float | None = None
     custom_stop_loss: float | None = None
+    market: str = "AUTO"  # "AUTO" | "TWSE" | "TPEX" | "US"
 
 
 @dataclass
@@ -118,6 +120,8 @@ class HoldingVerdict:
     sell_benefits: list[str]
     hold_reasons: list[str]
     key_points: list[str]
+    position_value_twd: float | None = None
+    currency: str = "TWD"
 
 
 @dataclass

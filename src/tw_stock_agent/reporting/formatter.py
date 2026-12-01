@@ -38,7 +38,13 @@ def format_whatsapp_digest(brief: DailyBrief, public_report_url: str = "") -> st
         for h in brief.holdings_briefs:
             badge = _action_emoji(str(h.get("action", "")))
             pnl = h.get("unrealized_pnl_pct")
-            pnl_txt = f"｜估計損益 {fmt_signed(pnl, 1, '%')}" if pnl is not None else ""
+            val_twd = h.get("position_value_twd")
+            if pnl is not None:
+                pnl_txt = f"｜估計損益 {fmt_signed(pnl, 1, '%')}"
+            elif val_twd is not None:
+                pnl_txt = f"｜市值約 NT${val_twd:,.0f}"
+            else:
+                pnl_txt = ""
             lines.append(f"{badge} *{h.get('code')} {h.get('name')}* → *{h.get('action')}*{pnl_txt}")
             for pt in (h.get("key_points") or [])[:2]:
                 lines.append(f"  • 重點：{pt}")
@@ -115,7 +121,13 @@ def format_markdown_report(brief: DailyBrief) -> str:
         for h in brief.holdings_briefs:
             badge = _action_emoji(str(h.get("action", "")))
             pnl = h.get("unrealized_pnl_pct")
-            pnl_txt = f"（估算稅後損益：{fmt_signed(pnl, 2, '%')}）" if pnl is not None else ""
+            val_twd = h.get("position_value_twd")
+            if pnl is not None:
+                pnl_txt = f"（估算損益：{fmt_signed(pnl, 2, '%')}）"
+            elif val_twd is not None:
+                pnl_txt = f"（市值約 NT${val_twd:,.0f}）"
+            else:
+                pnl_txt = ""
             lines.append(f"### {badge} {h.get('code')} {h.get('name')} — {h.get('action')} {pnl_txt}")
             lines.append("- **看到什麼重點**：")
             for kp in h.get("key_points") or []:
@@ -175,7 +187,13 @@ def format_html_dashboard(brief: DailyBrief) -> str:
             else "badge-hold"
         )
         pnl = h.get("unrealized_pnl_pct")
-        pnl_html = f"<span class='pnl'>{fmt_signed(pnl, 2, '%')}</span>" if pnl is not None else ""
+        val_twd = h.get("position_value_twd")
+        if pnl is not None:
+            pnl_html = f"<span class='pnl'>{fmt_signed(pnl, 2, '%')}</span>"
+        elif val_twd is not None:
+            pnl_html = f"<span class='pnl'>約 NT${val_twd:,.0f}</span>"
+        else:
+            pnl_html = ""
         kp_li = "".join(f"<li>{_esc(x)}</li>" for x in (h.get("key_points") or []))
         ben_li = "".join(f"<li>{_esc(x)}</li>" for x in (h.get("sell_benefits") or []))
         holdings_cards.append(

@@ -52,3 +52,19 @@ def test_holding_healthy_uptrend_holds_with_defense() -> None:
     assert verdict.action == "續抱"
     assert verdict.defense_price is not None and verdict.defense_price < 38.0
     assert len(verdict.sell_benefits) >= 1
+
+
+def test_fractional_us_etf_without_cost_evaluates_cleanly() -> None:
+    pos = HoldingPosition("QQQ", "Invesco QQQ Trust", 1.94466, avg_cost=None, market="US")
+    quote = MarketQuote(
+        "QQQ", "Invesco QQQ Trust", "US", "2026-11-30", currency="USD", close=658.15, change_pct=1.1
+    )
+    tech = TechnicalSnapshot(
+        "2026-11-30", close=658.15, sma5=650.0, sma20=640.0, sma60=620.0, rsi14=60.0, atr14=8.0
+    )
+    verdict = evaluate_holding(pos, quote, tech, news=[], rules={}, usd_twd=32.5)
+    assert verdict.action == "續抱"
+    assert verdict.currency == "USD"
+    assert verdict.unrealized_pnl_pct is None
+    assert verdict.position_value_twd is not None and verdict.position_value_twd > 40000
+    assert any("1.94466 股" in p and "US$" in p for p in verdict.key_points)
