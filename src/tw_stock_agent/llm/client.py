@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 from dataclasses import dataclass
 from typing import Any
 
@@ -114,26 +115,68 @@ class MultiLlmClient:
     def _call_gemini(self, system_prompt: str, user_prompt: str) -> dict[str, Any]:
         if not self.cfg.api_key:
             raise ValueError("Missing GEMINI_API_KEY")
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{self.cfg.model}:generateContent"
-        )
-        gen_cfg: dict[str, Any] = {"responseMimeType": "application/json"}
-        if not self.cfg.model.startswith(("gemini-3", "gemini-4")):
-            gen_cfg["temperature"] = 0.2
-        payload = {
-            "system_instruction": {"parts": [{"text": system_prompt}]},
-            "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
-            "generationConfig": gen_cfg,
-        }
-        res = self.http.post_json(
-            url,
-            payload=payload,
-            headers={"x-goog-api-key": self.cfg.api_key, "Content-Type": "application/json"},
-            timeout=45.0,
-        )
-        text = res["candidates"][0]["content"]["parts"][0]["text"]
-        return _extract_json_object(text)
+
+        fallback_models = [
+            "gemini-3.8-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-4-hydrogen",
+            "gemini-3.6-flash",
+            "gemini-2.5-flash-lite",
+        ]
+        candidates: list[str] = []
+        for name in [self.cfg.model, *fallback_models]:
+            if name and name not in candidates:
+                candidates.append(name)
+
+        last_exc: Exception | None = None
+        for idx, model_name in enumerate(candidates):
+            url = (
+                f"https://generativelanguage.googleapis.com/v1beta/models/"
+                f"{model_name}:generateContent"
+            )
+            gen_cfg: dict[str, Any] = {"responseMimeType": "application/json"}
+            if not model_name.startswith(("gemini-3", "gemini-4")):
+                gen_cfg["temperature"] = 0.2
+            payload = {
+                "system_instruction": {"parts": [{"text": system_prompt}]},
+                "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+                "generationConfig": gen_cfg,
+            }
+            try:
+                res = self.http.post_json(
+                    url,
+                    payload=payload,
+                    headers={"x-goog-api-key": self.cfg.api_key, "Content-Type": "application/json"},
+                    timeout=60.0,
+                )
+                parts = res["candidates"][0]["content"]["parts"]
+                non_thought = [p["text"] for p in parts if not p.get("thought") and "text" in p]
+                text = "\n".join(non_thought) if non_thought else parts[0]["text"]
+                parsed = _extract_json_object(text)
+                self.cfg.model = model_name
+                return parsed
+            except Exception as exc:
+                last_exc = exc
+                resp = getattr(exc, "response", None)
+                status = getattr(resp, "status_code", None)
+                detail = str(exc)
+                if resp is not None:
+                    try:
+                        detail = f"HTTP {status}: {(resp.text or '').strip()[:240]}"
+                    except Exception:
+                        detail = f"HTTP {status}: {exc}"
+                safe_detail = detail.replace(self.cfg.api_key, "***")
+                print(
+                    f"[tw-stock-agent] Gemini model '{model_name}' failed ({type(exc).__name__}): {safe_detail}",
+                    file=sys.stderr,
+                )
+                if status in (400, 401) and ("API_KEY" in safe_detail or "API key" in safe_detail):
+                    raise RuntimeError(f"Gemini auth error ({status}): {safe_detail[:120]}") from exc
+                if idx + 1 < len(candidates):
+                    continue
+        if last_exc is not None:
+            raise last_exc
+        raise RuntimeError("No Gemini model candidates available")
 
     def _call_openai(self, system_prompt: str, user_prompt: str) -> dict[str, Any]:
         if not self.cfg.api_key:
